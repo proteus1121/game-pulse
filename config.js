@@ -84,6 +84,13 @@ window.GAME_PULSE = {
     mp_limit: 'Вместе: бесплатная поездка на сегодня уже была',
     run_fail: 'Ошибка в забеге: сняла нерв или отправила назад',
     full_show: 'Открыл экран полной версии',
+    mp_cta: 'Нажал «Вместе» на экране конца забега',
+    home_open: 'Зашёл в свою квартиру', home_buy: 'Купил мебель в квартиру', coins_earn: 'Получил монеты',
+    board_open: 'Открыл доску расследования', board_solve: 'Разгадал вывод на доске', lore_find: 'Нашёл записку',
+    host_offer: 'Хозяин позвонил по интеркому (выбор вещи)', host_take: 'Выбрал вещь или сделку Хозяина', item_grow: 'Вещь выросла до II стадии',
+    deal_end: 'Сделка с Хозяином закончилась', item_lost: 'Хозяин забрал вещь за нарушенную сделку', host_peek: 'Подсмотрел следующий этаж в глазок',
+    host_caught: 'Обернулся в сделке «Не оборачивайся»', daily_rank: 'Увидел своё место в таблице рейса дня', host_find: 'Взял вещь Хозяина на площадке', charm_save: 'Оберег простил ошибку в сделке', host_price: 'Хозяин потребовал плату за долг (игра)', host_paid: 'Расплатился с Хозяином (итог игры)', host_curse: 'Хозяин наложил проклятие', host_bet: 'Сделал ставку в сделке «Ставка»', host_bet_end: 'Ставка сыграла или нет', host_fine: 'Ошибка оплачена монетами вместо сердца',
+    cat_feed: 'Покормил кота', cat_ride: 'Кот поехал с ним (бонус от еды)', cat_pet: 'Погладил кота',
     ad_load_fail: 'Реклама не загрузилась (ошибка, не no fill)',
     ad_consent_block: 'Реклама запрещена согласием (UMP)',
     floor1_down: 'Нажал ▼ на 1-м этаже (он всегда нормальный, без штрафа)',
@@ -224,7 +231,7 @@ window.GAME_PULSE = {
     // `from` of remove_ads_tap / full_show / ad_interstitial / share
     from: {
       menu: 'Главное меню', mp: 'Игра вместе', ride: 'Между этажами', end: 'Экран конца забега', pause: 'Пауза',
-      quit: 'Выход из забега', buy_cancel: 'После отмены покупки', win: 'Победа', endless: 'Без конца', daily: 'Рейс дня',
+      quit: 'Выход из забега', buy_cancel: 'После отмены покупки', win: 'Победа', gift: 'Подарок на этаже', log: 'Журнал', home: 'Квартира', endless: 'Без конца', daily: 'Рейс дня',
     },
     answer: {granted: 'Разрешил', denied: 'Запретил (окно системы)', declined: 'Отказался в игре'},
     role: {lamp: 'Фонарщик', ear: 'Слухач', mech: 'Механик', med: 'Санитар'},
@@ -360,7 +367,20 @@ window.GAME_PULSE = {
              // 0.9.7: ▼ on floor 1 no longer a false alarm
              {event: 'floor1_down', t: '▼ на 1-м этаже'},
              // 0.10.3: every mistake of a solo ride (a heart taken or sent back)
-             {event: 'run_fail', t: 'Ошибки в забеге'}],
+             {event: 'run_fail', t: 'Ошибки в забеге'},
+             // 0.10.4: the end screen's Together button after a win / endless / daily
+             {event: 'mp_cta', t: 'Вместе с экрана конца'},
+             // 0.11: the player's flat (home.js): furniture for coins, the cat fed for a bonus on the next ride
+             {event: 'home_open', t: 'Квартира: заходы'}, {event: 'home_buy', t: 'Квартира: покупки'},
+             {event: 'cat_feed', t: 'Кот: покормили'}, {event: 'cat_ride', t: 'Кот: поехал с игроком'},
+             // 0.11: the investigation board (board.js); notes now also for a win
+             {event: 'board_open', t: 'Доска: открыли'}, {event: 'board_solve', t: 'Доска: разгадки'}, {event: 'lore_find', t: 'Записки найдены'},
+             // 0.11: the Host on the intercom (picks.js): every 3 floors two things and a deal
+             {event: 'host_offer', t: 'Хозяин: звонки'}, {event: 'host_take', t: 'Хозяин: выборы'}, {event: 'item_grow', t: 'Хозяин: вещи выросли'},
+             {event: 'deal_end', t: 'Хозяин: сделки закончились'}, {event: 'item_lost', t: 'Хозяин: вещи забраны'},
+             {event: 'daily_rank', t: 'Рейс дня: место показано'},
+             // 0.11.1: the bet deal (stakes before the doors, coins instead of hearts)
+             {event: 'host_bet', t: 'Хозяин: ставки'}, {event: 'host_bet_end', t: 'Хозяин: ставки сыграли'}, {event: 'host_fine', t: 'Хозяин: штрафы монетами'}],
       avgs: [{event: 'level_end', metric: 'time', t: 'Время забега', fmt: 'dur'},
              {event: 'anomaly_found', metric: 'ms', t: 'Реакция на аномалию', fmt: 'ms'}],
       breakdowns: [
@@ -386,6 +406,21 @@ window.GAME_PULSE = {
         {event: 'mp_end', dim: 'alive', t: 'Вместе: сколько доехало', col: 'Доехало'},
         {event: 'mp_end', dim: 'success', t: 'Вместе: доехали ли до конца', col: 'Итог', labels: 'win'},
         {event: 'mp_hunt', dim: 'floor', t: 'Вместе: охота по этажам', col: 'Этаж'},
+        {event: 'board_open', dim: 'from', t: 'Доска: откуда открыли (0.11)', col: 'Откуда', labels: 'from'},
+        {event: 'host_take', dim: 'card', t: 'Хозяин: что выбирают (0.11)', col: 'Карта'},
+        {event: 'item_grow', dim: 'item', t: 'Хозяин: какие вещи вырастают (0.11)', col: 'Вещь'},
+        {event: 'deal_end', dim: 'deal', t: 'Хозяин: сделки (0.11)', col: 'Сделка'},
+        {event: 'daily_rank', dim: 'place', t: 'Рейс дня: места (0.11)', col: 'Место'},
+        {event: 'host_find', dim: 'item', t: 'Хозяин: находки на площадках (0.11)', col: 'Вещь'},
+        {event: 'host_price', dim: 'game', t: 'Хозяин: игры за долг (0.11)', col: 'Игра'},
+        {event: 'host_paid', dim: 'result', t: 'Хозяин: итог игры (0.11)', col: 'Итог'},
+        {event: 'host_curse', dim: 'curse', t: 'Хозяин: проклятия (0.11)', col: 'Проклятие'},
+        // 0.11.1: the deals bet / upside / eyes (host_take card, deal_end deal); the eyes' cabin anomalies are e_* in anomaly_found
+        {event: 'host_bet', dim: 'n', t: 'Ставка: размер (0.11.1)', col: 'Монет'},
+        {event: 'host_bet_end', dim: 'win', t: 'Ставка: выиграна ли (0.11.1)', col: 'Выиграна'},
+        {event: 'host_bet', dim: 'lent', t: 'Ставка: в долг (0.11.1)', col: 'В долг'},
+        {event: 'coins_earn', dim: 'from', t: 'Монеты: за что (0.11)', col: 'За что', labels: 'from'},
+        {event: 'mp_cta', dim: 'from', t: 'Вместе с экрана конца: после чего (0.10.4)', col: 'Откуда', labels: 'from'},
         {event: 'full_show', dim: 'from', t: 'Экран полной версии: откуда', col: 'Откуда', labels: 'from'},
         // 0.9.5: why an ad never came (no fill is ad_nofill_pause)
         {event: 'ad_load_fail', dim: 'code', t: 'Реклама не загрузилась: код ошибки', col: 'Код'},
