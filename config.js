@@ -93,6 +93,7 @@ window.GAME_PULSE = {
     host_offer: 'Хозяин позвонил по интеркому (выбор вещи)', host_take: 'Выбрал вещь или сделку Хозяина', item_grow: 'Вещь выросла до II стадии',
     deal_end: 'Сделка с Хозяином закончилась', item_lost: 'Хозяин забрал вещь за нарушенную сделку', host_peek: 'Подсмотрел следующий этаж в глазок',
     host_caught: 'Обернулся в сделке «Не оборачивайся»', daily_rank: 'Увидел своё место в таблице рейса дня', host_find: 'Взял вещь Хозяина на площадке', charm_save: 'Оберег простил ошибку в сделке', host_price: 'Хозяин потребовал плату за долг (игра)', host_paid: 'Расплатился с Хозяином (итог игры)', host_curse: 'Хозяин наложил проклятие', host_bet: 'Сделал ставку в сделке «Ставка»', host_bet_end: 'Ставка сыграла или нет', host_fine: 'Ошибка оплачена монетами вместо сердца',
+    story_open: 'Сюжет: выбрал этаж-главу (0.12)', chapter_open: 'Сюжет: начал главу (0.12)', chapter_ride: 'Сюжет: доехал до двери главы (0.12)', chapter_obj: 'Сюжет: осмотрел вещь в квартире (0.12)', chapter_done: 'Сюжет: прошёл главу (0.12)', chapter_leave: 'Сюжет: ушёл из квартиры раньше (0.12)', chapter_skip: 'Сюжет: открыл главу за рекламу (0.12)', story_end: 'Сюжет: концовка (0.12)', story_escape: 'Сюжет: побег вниз с 13-го (0.12)', story_item: 'Сюжет: сработала соль / аптечка (0.12)',
     cat_feed: 'Покормил кота', cat_ride: 'Кот поехал с ним (бонус от еды)', cat_pet: 'Погладил кота',
     ad_load_fail: 'Реклама не загрузилась (ошибка, не no fill)',
     ad_consent_block: 'Реклама запрещена согласием (UMP)',
@@ -460,7 +461,9 @@ window.GAME_PULSE = {
              {event: 'deal_end', t: 'Хозяин: сделки закончились'}, {event: 'item_lost', t: 'Хозяин: вещи забраны'},
              {event: 'daily_rank', t: 'Рейс дня: место показано'},
              // 0.11.1: the bet deal (stakes before the doors, coins instead of hearts)
-             {event: 'host_bet', t: 'Хозяин: ставки'}, {event: 'host_bet_end', t: 'Хозяин: ставки сыграли'}, {event: 'host_fine', t: 'Хозяин: штрафы монетами'}],
+             {event: 'host_bet', t: 'Хозяин: ставки'}, {event: 'host_bet_end', t: 'Хозяин: ставки сыграли'}, {event: 'host_fine', t: 'Хозяин: штрафы монетами'},
+             // 0.12: the story «13 жильцов» (story.js), one chapter a day
+             {event: 'chapter_open', t: 'Сюжет: начали главу'}, {event: 'chapter_done', t: 'Сюжет: прошли главу'}, {event: 'story_end', t: 'Сюжет: концовки'}],
       avgs: [{event: 'level_end', metric: 'time', t: 'Время забега', fmt: 'dur'},
              {event: 'anomaly_found', metric: 'ms', t: 'Реакция на аномалию', fmt: 'ms'}],
       breakdowns: [
@@ -499,6 +502,15 @@ window.GAME_PULSE = {
         // 0.11.1: the deals bet / upside / eyes (host_take card, deal_end deal); the eyes' cabin anomalies are e_* in anomaly_found
         {event: 'host_bet', dim: 'n', t: 'Ставка: размер (0.11.1)', col: 'Монет'},
         {event: 'host_bet_end', dim: 'win', t: 'Ставка: выиграна ли (0.11.1)', col: 'Выиграна'},
+        // 0.12: the story «13 жильцов» (story.js)
+        {event: 'chapter_open', dim: 'n', t: 'Сюжет: какие главы начинают (0.12)', col: 'Глава'},
+        {event: 'chapter_done', dim: 'n', t: 'Сюжет: какие главы проходят (0.12)', col: 'Глава'},
+        {event: 'chapter_leave', dim: 'n', t: 'Сюжет: из какой главы уходят раньше (0.12)', col: 'Глава'},
+        {event: 'story_open', dim: 'state', t: 'Сюжет: состояние выбранной главы (0.12)', col: 'Состояние'},
+        {event: 'chapter_obj', dim: 'obj', t: 'Сюжет: какие вещи осматривают (0.12)', col: 'Вещь'},
+        {event: 'chapter_skip', dim: 'n', t: 'Сюжет: главы за рекламу (0.12)', col: 'Глава'},
+        {event: 'story_end', dim: 'choice', t: 'Сюжет: концовки (0.12)', col: 'Выбор'},
+        {event: 'story_item', dim: 'item', t: 'Сюжет: соль / аптечка (0.12)', col: 'Вещь'},
         {event: 'host_bet', dim: 'lent', t: 'Ставка: в долг (0.11.1)', col: 'В долг'},
         {event: 'coins_earn', dim: 'from', t: 'Монеты: за что (0.11)', col: 'За что', labels: 'from'},
         {event: 'mp_cta', dim: 'from', t: 'Вместе с экрана конца: после чего (0.10.4)', col: 'Откуда', labels: 'from'},
