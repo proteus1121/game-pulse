@@ -246,9 +246,11 @@
     return out;
   }
 
+  // Not filtered by excludeDeviceRegex (third argument true): the live list
+  // needs to see the excluded phones to hide those players itself.
   const deviceLookup = () => withFilter({dateRanges: [{startDate: '6daysAgo', endDate: 'today'}],
     dimensions: dims(['countryId', 'cityId', 'appVersion', 'deviceModel', 'mobileDeviceBranding', 'mobileDeviceMarketingName', 'operatingSystemVersion']),
-    metrics: dims(['activeUsers']), limit: 50000}, false);
+    metrics: dims(['activeUsers']), limit: 50000}, true);
 
   // Used when a property has no such custom dimension (GA4 answers 400
   // "... is not a valid dimension"): same report without that column.

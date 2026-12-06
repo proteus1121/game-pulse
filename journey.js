@@ -193,18 +193,28 @@
     let en = null;
     try { en = new Intl.DisplayNames(['en'], {type: 'region'}); } catch {}
     const excluded = id => skip.has(id) || (en && id && (C.excludeCountries || []).includes(en.of(id)));
-    return [...by.values()].filter(p => !excluded(p.countryId)).map(p => {
+    // Realtime has no phone model: a player whose every matching phone (same
+    // city and game version) is excluded (robots, the developer's own phone,
+    // config.js > excludeDeviceRegex) is hidden; other excluded phones are
+    // left out of the guesses.
+    const badRe = C.excludeDeviceRegex ? new RegExp('^(?:' + C.excludeDeviceRegex + ')$') : null;
+    const bad = r => badRe && badRe.test(r.deviceModel || '');
+    const out = [];
+    [...by.values()].filter(p => !excluded(p.countryId)).forEach(p => {
       const same = r => r.countryId === p.countryId && (r.cityId || '') === p.cityId;
       let cand = dev.filter(r => same(r) && r.appVersion === p.ver), exact = true;
       if (!cand.length) { cand = dev.filter(same); exact = false; }
+      if (cand.length && cand.every(bad)) return;
+      cand = cand.filter(r => !bad(r));
       const seen = new Map();
       cand.sort((a, b) => num(b.activeUsers) - num(a.activeUsers)).forEach(r => {
         if (!seen.has(r.deviceModel)) seen.set(r.deviceModel, {brand: r.mobileDeviceBranding, name: r.mobileDeviceMarketingName, model: r.deviceModel, os: r.operatingSystemVersion});
       });
       p.devices = {list: [...seen.values()], exact};
       p.now = now;
-      return finish(p, X);
+      out.push(finish(p, X));
     });
+    return out;
   }
 
   // ------------------------------------------------------------ cells

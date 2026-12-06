@@ -7,11 +7,12 @@ window.GAME_PULSE = {
   // GitHub Pages origin, e.g. https://<login>.github.io
   clientId: '380825317265-tiffv9an6h027f8mionv4c1hsh0kuusn.apps.googleusercontent.com',
 
-  // Developer's own devices.
-  excludeCountries: ['Ukraine'],
-  // Google Play pre-launch robots and emulators (not filterable in the
-  // realtime block - GA4 has no deviceModel there).
-  excludeDeviceRegex: 'OnePlus8Pro|sdk_gphone.*',
+  // Countries to hide entirely (none: Ukraine has real players too).
+  excludeCountries: [],
+  // Google Play pre-launch robots, emulators and the developer's own phone
+  // (INE-LX1, Huawei P smart+ / nova 3i). Not filterable in the realtime
+  // block - GA4 has no deviceModel there.
+  excludeDeviceRegex: 'OnePlus8Pro|sdk_gphone.*|INE-LX1',
 
   // Tab names and the order of games (GA4 property id -> name). Properties
   // not listed here go after them under their GA4 name. A game keeps its
