@@ -1,12 +1,19 @@
 // GA4 access straight from the browser: Google Identity Services token for
 // analytics.readonly, then the Data API (reports + realtime) and the Admin
-// API (property list, time zone). Port of the old local server.py.
+// API (property list, time zone).
+//
+// Quota: GA4 gives each property ~14 000 tokens per hour for this Cloud project.
+// Every report here is small (one or two dimensions, day grain), costs 1-2
+// tokens, and is kept in localStorage, so reloading the page or switching
+// tabs doesn't ask GA4 again until the cache runs out (config.js > cache).
+// When GA4 still says 429, the last saved copy is shown instead of an error.
 (function () {
   const CFG = window.GAME_PULSE;
   const SCOPE = 'https://www.googleapis.com/auth/analytics.readonly';
   const DATA = 'https://analyticsdata.googleapis.com/v1beta/properties/';
   const ADMIN = 'https://analyticsadmin.googleapis.com/v1beta/';
   const TOKEN_KEY = 'gp.token';
+  const TTL = Object.assign({realtime: 60, today: 600, past: 3600, retention: 21600, removers: 1800}, CFG.cache || {});
 
   class NeedLogin extends Error {}
 
@@ -78,13 +85,13 @@
     return j;
   }
 
-  function rows(resp) {
-    const names = (resp.dimensionHeaders || []).map(h => h.name).concat((resp.metricHeaders || []).map(h => h.name));
-    return (resp.rows || []).map(r => {
-      const vals = (r.dimensionValues || []).map(v => v.value).concat((r.metricValues || []).map(v => v.value));
-      return Object.fromEntries(names.map((n, i) => [n, vals[i]]));
-    });
+  // Compact rows: {h: column names, r: [[values]]} - half the size in localStorage.
+  // With two date ranges GA4 adds a dateRange column itself (values 'cur' / 'prev').
+  function compact(resp) {
+    const h = (resp.dimensionHeaders || []).map(x => x.name).concat((resp.metricHeaders || []).map(x => x.name));
+    return {h, r: (resp.rows || []).map(r => (r.dimensionValues || []).map(v => v.value).concat((r.metricValues || []).map(v => v.value)))};
   }
+  const expand = c => c.r.map(v => Object.fromEntries(c.h.map((n, i) => [n, v[i]])));
 
   // ------------------------------------------------------------ filters
 
@@ -102,265 +109,163 @@
   }
 
   const eventIn = names => ({filter: {fieldName: 'eventName', inListFilter: {values: names}}});
+  const eventIs = name => ({filter: {fieldName: 'eventName', stringFilter: {value: name}}});
   const dims = names => names.map(name => ({name}));
 
-  // ------------------------------------------------------------ reports
+  // Every event the dashboard counts (config.js > groups), nothing else.
+  const G = CFG.groups;
+  const TRACKED = [...new Set([].concat(Object.keys(G.ads), G.bought, [G.autoBought], G.buyTap,
+    [G.reviewAsk, G.reviewFlow, G.install, G.remove], G.quit, G.crash).filter(Boolean))];
 
-  function realtimeReports() {
-    const rt = (d, m, extra = {}) => withFilter(Object.assign({dimensions: dims(d), metrics: dims(m)}, extra), true);
-    return {
-      rt_total: rt([], ['activeUsers']),
-      rt_minutes: rt(['minutesAgo'], ['activeUsers']),
-      rt_countries: rt(['country'], ['activeUsers'], {limit: 15}),
-      rt_events: rt(['eventName'], ['eventCount'], {limit: 25}),
-    };
-  }
+  // ------------------------------------------------------------ periods
 
-  // period -> [days back to the start, days back to the end, days on the daily chart].
-  // The previous period is the same length right before it.
-  const PERIODS = {today: [0, 0, 14], yesterday: [1, 1, 14], week: [6, 0, 14], month: [29, 0, 30]};
+  // key -> [days back to the start, days back to the end]. The previous period
+  // is the same length right before it. 1-day periods chart the last 14 days.
+  const PERIODS = {today: [0, 0], yesterday: [1, 1], d7: [6, 0], d30: [29, 0], d90: [89, 0], d180: [179, 0], d365: [364, 0]};
   const ago = n => n === 0 ? 'today' : n === 1 ? 'yesterday' : n + 'daysAgo';
 
-  function coreReports(period, game) {
-    const [start, end, chart] = PERIODS[period];
-    const len = start - end + 1;
-    const cur = {startDate: ago(start), endDate: ago(end), name: 'cur'};
-    const prev = {startDate: ago(start + len), endDate: ago(end + len), name: 'prev'};
-    const rep = (d, m, ranges, extra, more = {}) =>
-      withFilter(Object.assign({dateRanges: ranges, dimensions: dims(d), metrics: dims(m)}, more), false, extra);
-    const top = metricName => ({orderBys: [{metric: {metricName}, desc: true}]});
-    const reports = {
-      // Without a date dimension GA4 de-duplicates users over the whole
-      // range, so a week's active users are unique players, not a sum.
-      totals: rep([], ['activeUsers', 'newUsers', 'sessions', 'userEngagementDuration', 'totalRevenue'], [cur, prev]),
-      // Every event the game sends, so new ones show up without a config change;
-      // GA4's automatic ones (screen_view...) are hidden on the page.
-      events: rep(['eventName'], ['eventCount', 'totalUsers'], [cur, prev], null, {limit: 200}),
-      days: rep(['date'], ['activeUsers', 'newUsers'], [{startDate: ago(chart - 1), endDate: 'today'}]),
-      countries: rep(['country'], ['activeUsers', 'newUsers'], [cur], null, Object.assign({limit: 15}, top('activeUsers'))),
-      versions: rep(['appVersion'], ['activeUsers', 'newUsers'], [cur], null, Object.assign({limit: 10}, top('activeUsers'))),
-      fail_reasons: rep(['eventName', 'customEvent:reason'], ['eventCount', 'totalUsers'], [cur],
-        eventIn(['purchase_failed', 'level_failed', 'level_fail']), Object.assign({limit: 20}, top('eventCount'))),
-    };
-    if (len === 1) {
-      reports.hours = rep(['dateHour'], ['activeUsers', 'newUsers'], [{startDate: prev.startDate, endDate: cur.endDate}]);
-    }
-    if (game) Object.assign(reports, levelReports(game, rep, [cur], top));
-    return reports;
-  }
-
-  // The "all games" tab: a few light reports per property, same periods.
-  function overviewReports(period) {
-    const [start, end, chart] = PERIODS[period];
-    const len = start - end + 1;
-    const cur = {startDate: ago(start), endDate: ago(end), name: 'cur'};
-    const prev = {startDate: ago(start + len), endDate: ago(end + len), name: 'prev'};
-    const rep = (d, m, ranges, extra, more = {}) =>
-      withFilter(Object.assign({dateRanges: ranges, dimensions: dims(d), metrics: dims(m)}, more), false, extra);
+  function ranges(period) {
+    const [start, end] = PERIODS[period], len = start - end + 1;
     return {
-      totals: rep([], ['activeUsers', 'newUsers', 'sessions', 'userEngagementDuration'], [cur, prev]),
-      events: rep(['eventName'], ['eventCount', 'totalUsers'], [cur, prev], eventIn(CFG.overviewEvents)),
-      days: rep(['date'], ['activeUsers'], [{startDate: ago(chart - 1), endDate: 'today'}]),
+      len, start, end,
+      cur: {startDate: ago(start), endDate: ago(end), name: 'cur'},
+      prev: {startDate: ago(start + len), endDate: ago(end + len), name: 'prev'},
+      // daily rows cover the previous period too, for the dashed comparison line
+      chart: {startDate: ago(len === 1 ? 13 + end : start + len), endDate: ago(end)},
     };
   }
 
-  // The level funnel: per level and event, how many times and how many players.
-  const cd = name => 'customEvent:' + name;
-  const eventIs = name => ({filter: {fieldName: 'eventName', stringFilter: {value: name}}});
+  // ------------------------------------------------------------ requests
 
-  function levelReports(game, rep, ranges, top) {
-    const events = [...new Set([game.start, game.win, game.lose].concat((game.cols || []).map(c => c.event)).filter(Boolean))];
-    const d = [cd(game.level), 'eventName'].concat(game.outcome ? [cd(game.outcome)] : []);
-    const out = {lv_funnel: rep(d, ['eventCount', 'totalUsers'], ranges, eventIn(events), {limit: 2000})};
-    (game.avgs || []).forEach((a, i) => {
-      out['lv_avg' + i] = rep([cd(game.level)], ['eventCount', cd(a.metric)], ranges, eventIs(a.event), {limit: 1000});
-    });
-    (game.breakdowns || []).forEach((b, i) => {
-      // scope 'user': a user property (e.g. store = play / huawei) instead of an event param
-      const dim = b.scope === 'user' ? 'customUser:' + b.dim : cd(b.dim);
-      out['lv_br' + i] = rep([dim], ['eventCount', 'totalUsers'], ranges, eventIs(b.event), Object.assign({limit: 30}, top('eventCount')));
-      // vs: the same param on a second event (anomaly found vs missed)
-      if (b.vs) out['lv_br' + i + 'v'] = rep([dim], ['eventCount', 'totalUsers'], ranges, eventIs(b.vs), Object.assign({limit: 30}, top('eventCount')));
-    });
-    return out;
-  }
-
-  // ------------------------------------------------------------ players
-  // GA4 hands out no player id, so a player is what the Data API can tell
-  // apart: country + city + phone model + Android version. The game version
-  // is not part of it - it changes when the player updates.
-  const PKEY = ['countryId', 'cityId', 'deviceModel', 'operatingSystemVersion'];
-  const notEvents = names => ({notExpression: {filter: {fieldName: 'eventName', inListFilter: {values: names}}}});
-  // GA4's automatic events, minus the ones that mean something in a journey (session_start...).
-  const noise = () => (CFG.hiddenEvents || []).filter(e => !(CFG.journeyKeep || []).includes(e));
-
-  // Which params a journey shows for a game: config.js > games > journey, else
-  // picked from the level funnel and breakdowns already set up there.
-  function journeyCfg(game) {
-    if (!game) return {mode: null, step: [], detail: [], store: null};
-    const j = game.journey || {};
-    const mode = j.mode || (game.start && game.level ? {event: game.start, dim: game.level, labels: game.levelLabels} : null);
-    const evDims = (game.breakdowns || []).filter(b => b.scope !== 'user').map(b => b.dim);
-    const uniq = a => [...new Set(a.filter(Boolean))];
-    // 9 dimensions per request, and the filters' fields (country) count too: 2 params fit
-    const step = uniq(j.step || [mode && mode.dim, game.outcome]).slice(0, 2);
-    const detail = uniq(j.detail || step.concat([game.level], evDims)).slice(0, 7);
-    const st = (game.breakdowns || []).find(b => b.scope === 'user');
-    return {mode, step, detail, store: st ? st.dim : null};
-  }
-
-  // A cur-period range; month is read by the hour (a month by the minute is megabytes).
-  function periodRange(period) {
-    const [start, end] = PERIODS[period];
-    return {range: [{startDate: ago(start), endDate: ago(end)}], grain: period === 'month' ? 'dateHour' : 'dateHourMinute'};
-  }
-
-  function playerReports(period, game) {
-    const {range, grain} = periodRange(period), J = journeyCfg(game);
-    const rep = (d, m, extra, more) => withFilter(Object.assign({dateRanges: range, dimensions: dims(d), metrics: dims(m)}, more), false, extra);
-    const out = {
-      // what each player did, minute by minute (with a few params: mode, outcome...)
-      pl_steps: rep(PKEY.concat(['eventName', grain], J.step.map(cd)), ['eventCount'], notEvents(noise()), {limit: 100000}),
-      // who they are: phone name, city, version, sessions, time
-      pl_who: rep(PKEY.concat(['city', 'mobileDeviceBranding', 'mobileDeviceMarketingName', 'appVersion']),
-        ['activeUsers', 'newUsers', 'sessions', 'userEngagementDuration'], null, {limit: 50000}),
-    };
-    if (J.store) out.pl_store = rep(PKEY.concat(['customUser:' + J.store]), ['activeUsers'], null, {limit: 50000});
-    return out;
-  }
-
-  // Last 30 minutes: the Realtime API takes 4 dimensions at most and has no
-  // phone model or event params, so the phone comes from the last 7 days of
-  // regular reports for the same city and game version.
-  function livePlayerReports(game) {
-    const J = journeyCfg(game);
-    // A filter's field counts toward those 4, so the country exclusion is done
-    // on the page (lp_cc maps country ids to the names in config.js).
-    const rt = (d, m, extra) => Object.assign({dimensions: dims(d), metrics: dims(m), limit: 10000}, extra ? {dimensionFilter: extra} : {});
-    const out = {
-      lp_steps: rt(['minutesAgo', 'eventName', 'cityId', 'appVersion'], ['eventCount'], notEvents(noise())),
-      lp_who: rt(['cityId', 'city', 'countryId', 'appVersion'], ['activeUsers']),
-      lp_cc: rt(['countryId', 'country'], ['activeUsers']),
-    };
-    if (J.store) out.lp_store = rt(['cityId', 'appVersion', 'customUser:' + J.store], ['activeUsers']);
-    return out;
-  }
-
-  // Not filtered by excludeDeviceRegex (third argument true): the live list
-  // needs to see the excluded phones to hide those players itself.
-  const deviceLookup = () => withFilter({dateRanges: [{startDate: '6daysAgo', endDate: 'today'}],
-    dimensions: dims(['countryId', 'cityId', 'appVersion', 'deviceModel', 'mobileDeviceBranding', 'mobileDeviceMarketingName', 'operatingSystemVersion']),
-    metrics: dims(['activeUsers']), limit: 50000}, true);
-
-  // Used when a property has no such custom dimension (GA4 answers 400
-  // "... is not a valid dimension"): same report without that column.
-  const dropDim = name => body => Object.assign({}, body, {dimensions: body.dimensions.filter(d => d.name !== name)});
-  const FALLBACKS = {fail_reasons: body => Object.assign({}, body, {dimensions: dims(['eventName'])})};
-  // Player reports lose just the param GA4 doesn't know, as many times as needed.
-  const DROPPABLE = /^(pl_|pd_)/;
-  const badDim = msg => (/Field (\S+) is not a valid dimension/.exec(msg) || [])[1];
-
-  const cache = new Map();
-
-  // GA4 allows 10 concurrent Data API requests per property (reports and
-  // realtime together); past that it answers 429 "Exhausted concurrent
-  // requests quota". Keep well under it and queue the rest.
-  const MAX_PER_PROP = 5;
+  // 10 concurrent Data API requests per property at most; stay well under.
+  const MAX_PER_PROP = 4;
   const lanes = new Map();
-
   async function limited(prop, fn) {
     let lane = lanes.get(prop);
     if (!lane) lanes.set(prop, lane = {active: 0, queue: []});
     if (lane.active >= MAX_PER_PROP) await new Promise(r => lane.queue.push(r));
     lane.active++;
     try { return await fn(); }
-    finally {
-      lane.active--;
-      const next = lane.queue.shift();
-      if (next) next();
-    }
+    finally { lane.active--; const next = lane.queue.shift(); if (next) next(); }
   }
-
   const pause = ms => new Promise(r => setTimeout(r, ms));
 
-  // The concurrency 429 clears as soon as other requests finish, so retry it
-  // with backoff. Other 429s (hourly/daily tokens) won't, so fail them at once.
-  async function dataCall(prop, url, body) {
+  // Hourly tokens left per property, from GA4's own answer (returnPropertyQuota).
+  const quota = {};
+  function noteQuota(prop, kind, q) {
+    const t = q && q.tokensPerProjectPerHour;
+    if (t) quota[prop + '|' + kind] = {remaining: t.remaining, consumed: t.consumed, at: Date.now()};
+  }
+  // Fewer than this many tokens left: stop refreshing on a timer, keep the cache.
+  const LOW = 1500;
+  const low = (prop, kind) => { const q = quota[prop + '|' + kind]; return q && q.remaining < LOW && Date.now() - q.at < 3600e3; };
+
+  async function dataCall(prop, method, body) {
+    body = Object.assign({returnPropertyQuota: true}, body);
     for (let attempt = 0; ; attempt++) {
-      try { return await limited(prop, () => call(url, body)); }
-      catch (e) {
-        if (attempt >= 4 || !/HTTP 429/.test(e.message) || !/concurrent/i.test(e.message)) throw e;
-        await pause(500 * 2 ** attempt + Math.random() * 300);
+      try {
+        const resp = await limited(prop, () => call(DATA + prop + ':' + method, body));
+        noteQuota(prop, method === 'runRealtimeReport' ? 'rt' : 'core', resp.propertyQuota);
+        return resp;
+      } catch (e) {
+        // only the concurrency 429 clears in seconds; hourly / daily tokens don't
+        if (attempt >= 3 || !/HTTP 429/.test(e.message) || !/concurrent/i.test(e.message)) throw e;
+        await pause(600 * 2 ** attempt + Math.random() * 300);
       }
     }
   }
 
-  // A group that is already loading is shared, not sent a second time
-  // (timers and the refresh button can overlap a slow load).
-  const inflight = new Map();
+  // ------------------------------------------------------------ cache
 
-  function runGroup(prop, key, reports, method, ttlSec) {
-    const ck = prop + '|' + key, hit = cache.get(ck);
-    if (hit && Date.now() - hit.at < ttlSec * 1000) return Promise.resolve(hit.value);
+  const mem = new Map(), inflight = new Map();
+  const LS = 'gp2:';
+  function readCache(ck) {
+    if (mem.has(ck)) return mem.get(ck);
+    try { const v = JSON.parse(localStorage.getItem(LS + ck) || 'null'); if (v) mem.set(ck, v); return v; } catch { return null; }
+  }
+  function writeCache(ck, v, persist) {
+    mem.set(ck, v);
+    if (!persist) return;
+    const s = JSON.stringify(v);
+    for (let i = 0; i < 2; i++) {
+      try { localStorage.setItem(LS + ck, s); return; }
+      catch { pruneCache(); }
+    }
+  }
+  // Out of space: drop the oldest half of our entries.
+  function pruneCache() {
+    try {
+      const ours = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(LS)) { try { ours.push([k, JSON.parse(localStorage.getItem(k)).at || 0]); } catch { ours.push([k, 0]); } }
+      }
+      ours.sort((a, b) => a[1] - b[1]).slice(0, Math.ceil(ours.length / 2)).forEach(([k]) => localStorage.removeItem(k));
+      mem.clear();
+    } catch {}
+  }
+
+  // A named group of reports, cached as one. opts: ttl (s), force, persist, kind.
+  // Returns {name: rows | {error}, _at, _stale}.
+  function group(prop, key, reports, method, opts) {
+    const ck = prop + '|' + key, hit = readCache(ck);
+    const age = hit ? Date.now() - hit.at : Infinity, ttl = opts.ttl * 1000, isLow = low(prop, opts.kind || 'core');
+    // nearly out of hourly tokens: any saved copy will do
+    let useHit = hit && (age < ttl || isLow);
+    // "refresh" skips the cache, but not twice within 30 s and not when tokens are nearly gone
+    if (opts.force && hit && age > 30e3 && !isLow) useHit = false;
+    if (useHit) return Promise.resolve(view(hit, age >= ttl));
     if (inflight.has(ck)) return inflight.get(ck);
-    const p = loadGroup(prop, ck, reports, method).finally(() => inflight.delete(ck));
+    const p = load(prop, reports, method).then(res => {
+      const failed = Object.values(res).some(r => r && r.error);
+      if (!failed) { const v = {at: Date.now(), d: res}; writeCache(ck, v, opts.persist !== false); return view(v, false); }
+      // quota / network trouble: the last good copy beats an error, however old
+      if (hit) { const v = view(hit, true); v._error = Object.values(res).find(r => r && r.error).error; return v; }
+      return Object.assign({}, expandAll(res), {_at: Date.now(), _error: Object.values(res).find(r => r && r.error).error});
+    }).finally(() => inflight.delete(ck));
     inflight.set(ck, p);
     return p;
   }
+  const expandAll = d => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v && v.h ? expand(v) : v]));
+  const view = (hit, stale) => Object.assign(expandAll(hit.d), {_at: hit.at, _stale: stale});
 
-  async function loadGroup(prop, ck, reports, method) {
-    const url = DATA + prop + ':' + method;
+  async function load(prop, reports, method) {
     const entries = await Promise.all(Object.entries(reports).map(async ([name, body]) => {
       try {
-        for (let tries = 0; ; tries++) {
-          try { return [name, {rows: rows(await dataCall(prop, url, body)), dims: (body.dimensions || []).map(d => d.name)}]; }
-          catch (e) {
-            const bad = DROPPABLE.test(name) && tries < 6 && badDim(e.message);
-            if (!bad || !(body.dimensions || []).some(d => d.name === bad)) throw e;
-            body = dropDim(bad)(body);
-          }
-        }
+        const resp = await dataCall(prop, method, body);
+        return [name, compact(resp)];
       } catch (e) {
         if (e instanceof NeedLogin) throw e;
-        if (FALLBACKS[name] && /is not a valid dimension/.test(e.message)) {
-          try { return [name, {rows: rows(await dataCall(prop, url, FALLBACKS[name](body))), reduced: true}]; }
-          catch (e2) { if (e2 instanceof NeedLogin) throw e2; return [name, {error: e2.message}]; }
-        }
         return [name, {error: e.message}];
       }
     }));
-    const value = Object.fromEntries(entries);
-    // when the data was read: realtime "minutes ago" counts from here
-    value._at = Date.now();
-    // Don't keep a group that hit quota errors, so the next load tries again.
-    if (!entries.some(([, v]) => v.error && /HTTP 429/.test(v.error))) cache.set(ck, {at: Date.now(), value});
-    return value;
+    return Object.fromEntries(entries);
   }
 
+  // ------------------------------------------------------------ admin
+
   async function properties() {
-    const hit = cache.get('props');
-    if (hit && Date.now() - hit.at < 600e3) return hit.value;
+    const ck = 'props', hit = readCache(ck);
+    if (hit && Date.now() - hit.at < 24 * 3600e3) return hit.d;
     const resp = await call(ADMIN + 'accountSummaries?pageSize=200');
     const props = [];
     (resp.accountSummaries || []).forEach(acc => (acc.propertySummaries || []).forEach(p =>
       props.push({id: p.property.split('/').pop(), name: p.displayName || '', account: acc.displayName || ''})));
-    cache.set('props', {at: Date.now(), value: props});
+    writeCache(ck, {at: Date.now(), d: props}, true);
     return props;
   }
 
   async function timeZone(prop) {
-    const k = 'tz|' + prop;
-    if (!cache.has(k)) {
-      let tz = '';
-      try { tz = (await call(ADMIN + 'properties/' + prop)).timeZone || ''; }
-      catch (e) { if (e instanceof NeedLogin) throw e; }
-      cache.set(k, {value: tz});
-    }
-    return cache.get(k).value;
+    const ck = 'tz|' + prop, hit = readCache(ck);
+    if (hit) return hit.d;
+    let tz = '';
+    try { tz = (await call(ADMIN + 'properties/' + prop)).timeZone || ''; }
+    catch (e) { if (e instanceof NeedLogin) throw e; return ''; }
+    writeCache(ck, {at: Date.now(), d: tz}, true);
+    return tz;
   }
 
-  // Dates as YYYYMMDD in the property's own time zone - GA4's "today" - so a
-  // quiet day without rows yet isn't mistaken for yesterday.
+  // Dates as YYYYMMDD in the property's own time zone - GA4's "today".
   function propertyDays(tz, period) {
     let parts;
     try {
@@ -371,120 +276,136 @@
       parts = {year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), hour: d.getHours()};
     }
     const day = n => new Date(Date.UTC(+parts.year, +parts.month - 1, +parts.day - n)).toISOString().slice(0, 10).replace(/-/g, '');
-    const [start, end, chart] = PERIODS[period];
-    const len = start - end + 1, range = (a, b) => Array.from({length: a - b + 1}, (_, i) => day(a - i));
+    const R = ranges(period), chartLen = R.len === 1 ? 14 : R.len;
+    const list = (a, b) => Array.from({length: a - b + 1}, (_, i) => day(a - i));
     return {
-      period, hour: +parts.hour, time_zone: tz || 'local',
-      cur_day: day(end), prev_day: day(end + len),
-      chart_days: range(chart - 1, 0), period_days: range(start, end),
+      period, hour: +parts.hour, tz: tz || 'local', len: R.len, today: day(0),
+      cur_days: list(R.start, R.end), prev_days: list(R.start + R.len, R.end + R.len),
+      chart_days: list(R.end + chartLen - 1, R.end),
     };
   }
 
-  async function realtime(prop) {
-    return runGroup(prop, 'rt', realtimeReports(), 'runRealtimeReport', CFG.realtimeCacheSec);
+  const ttlFor = period => period === 'today' || period === 'd7' ? TTL.today : TTL.past;
+
+  // ------------------------------------------------------------ reports
+
+  const rep = (d, m, dr, extra, more) => withFilter(Object.assign({dateRanges: dr, dimensions: dims(d), metrics: dims(m)}, more || {}), false, extra);
+  const TOT = ['activeUsers', 'newUsers', 'sessions', 'userEngagementDuration', 'totalRevenue'];
+  const DAY = ['activeUsers', 'newUsers', 'userEngagementDuration', 'sessions'];
+
+  // Shared by both tabs: totals and counted events for the period and the one
+  // before it, players per day.
+  function baseReports(period) {
+    const R = ranges(period);
+    return {
+      // without a date dimension GA4 counts unique players over the whole range
+      totals: rep([], TOT, [R.cur, R.prev]),
+      events: rep(['eventName'], ['eventCount', 'totalUsers'], [R.cur, R.prev], eventIn(TRACKED)),
+      days: rep(['date'], DAY, [R.chart], null, {limit: 1000}),
+    };
   }
 
-  async function reports(prop, period) {
-    const [data, tz] = await Promise.all([
-      runGroup(prop, 'core:' + period, coreReports(period, (CFG.games || {})[prop]), 'runReport', CFG.reportsCacheSec),
-      timeZone(prop),
-    ]);
-    return Object.assign({}, data, propertyDays(tz, period));
+  function gameReports(period) {
+    const R = ranges(period);
+    const out = Object.assign(baseReports(period), {
+      // ads, purchases, removals... per day, for the small charts
+      dayEvents: rep(['date', 'eventName'], ['eventCount'], [R.chart], eventIn(TRACKED), {limit: 10000}),
+      // how many days after the first session the game was removed
+      removeAge: rep(['firstSessionDate', 'date'], ['eventCount'], [R.cur], eventIs(G.remove), {limit: 10000}),
+    });
+    if (R.len === 1) out.hours = rep(['dateHour'], ['activeUsers'], [{startDate: R.prev.startDate, endDate: R.cur.endDate}]);
+    return out;
   }
 
-  // Per property: the overview reports plus the realtime head count. A
-  // property that fails (no access, quota) keeps its error, the rest still show.
-  async function overview(propIds, period) {
+  async function withDays(prop, period, data) {
+    const tz = await timeZone(prop);
+    return Object.assign(data, propertyDays(tz, period));
+  }
+
+  async function game(prop, period, force) {
+    const d = await group(prop, 'g:' + period, gameReports(period), 'runReport', {ttl: ttlFor(period), force});
+    return withDays(prop, period, d);
+  }
+
+  async function overview(propIds, period, force) {
     const one = async prop => {
-      const rtRep = {rt_total: withFilter({metrics: dims(['activeUsers'])}, true)};
-      const [data, rt, tz] = await Promise.all([
-        runGroup(prop, 'ov:' + period, overviewReports(period), 'runReport', CFG.reportsCacheSec),
-        runGroup(prop, 'ovrt', rtRep, 'runRealtimeReport', CFG.realtimeCacheSec),
-        timeZone(prop),
-      ]);
-      return [prop, Object.assign({}, data, rt, {tz})];
+      try { return [prop, await group(prop, 'o:' + period, baseReports(period), 'runReport', {ttl: ttlFor(period), force})]; }
+      catch (e) { if (e instanceof NeedLogin) throw e; return [prop, {_error: e.message}]; }
     };
-    const byProp = Object.fromEntries(await Promise.all(propIds.map(one)));
-    const tz = propIds.length ? byProp[propIds[0]].tz : '';
-    return Object.assign({games: byProp}, propertyDays(tz, period));
+    const games = Object.fromEntries(await Promise.all(propIds.map(one)));
+    const tz = propIds.length ? await timeZone(propIds[0]) : '';
+    return Object.assign({games}, propertyDays(tz, period));
   }
 
-  // Retention: one cohort per day of first session for the last 35 days, and
-  // how many of each were active on day N (up to 28) after it. Days are the property's own.
-  const RET_DAYS = 28, RET_COHORTS = 35;
-  function tzToday(tz) {
-    let p;
-    try {
-      const f = new Intl.DateTimeFormat('en-CA', {timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit'});
-      p = Object.fromEntries(f.formatToParts(new Date()).map(x => [x.type, x.value]));
-    } catch { const d = new Date(); p = {year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate()}; }
-    return Date.UTC(+p.year, +p.month - 1, +p.day);
+  // Realtime: kept in memory only (a minute old is already stale).
+  function realtime(prop, withMinutes, force) {
+    const rt = (d, m) => withFilter({dimensions: dims(d), metrics: dims(m)}, true);
+    const reports = {now: rt([], ['activeUsers'])};
+    if (withMinutes) reports.minutes = rt(['minutesAgo'], ['activeUsers']);
+    return group(prop, withMinutes ? 'rt+' : 'rt', reports, 'runRealtimeReport', {ttl: TTL.realtime, persist: false, kind: 'rt', force});
   }
+
+  async function realtimeAll(propIds, force) {
+    return Object.fromEntries(await Promise.all(propIds.map(async id => {
+      try { return [id, await realtime(id, false, force)]; }
+      catch (e) { if (e instanceof NeedLogin) throw e; return [id, {_error: e.message}]; }
+    })));
+  }
+
+  // Retention: cohorts by day of first session for the last 35 days, active on day 0..28.
+  const RET_DAYS = 28, RET_COHORTS = 35;
   async function retention(prop) {
-    const tz = await timeZone(prop), today = tzToday(tz);
-    const iso = n => new Date(today - n * 864e5).toISOString().slice(0, 10);
+    const tz = await timeZone(prop), today = propertyDays(tz, 'today').today;
+    const t0 = Date.UTC(+today.slice(0, 4), +today.slice(4, 6) - 1, +today.slice(6, 8));
+    const iso = n => new Date(t0 - n * 864e5).toISOString().slice(0, 10);
     const cohorts = Array.from({length: RET_COHORTS}, (_, i) => ({name: 'c' + iso(i + 1).replace(/-/g, ''),
       dimension: 'firstSessionDate', dateRange: {startDate: iso(i + 1), endDate: iso(i + 1)}}));
-    // cohortActiveUsers only: with a filter cohortTotalUsers drifts row to row, day 0 is the cohort size
     const body = withFilter({dimensions: dims(['cohort', 'cohortNthDay']), metrics: dims(['cohortActiveUsers']), limit: 10000,
       cohortSpec: {cohorts, cohortsRange: {granularity: 'DAILY', startOffset: 0, endOffset: RET_DAYS}}}, false);
-    const d = await runGroup(prop, 'ret', {ret: body}, 'runReport', CFG.reportsCacheSec);
-    return {ret: d.ret, today: iso(0).replace(/-/g, ''), days: RET_DAYS, tz};
+    const d = await group(prop, 'ret:' + today, {ret: body}, 'runReport', {ttl: TTL.retention});
+    return {rows: d.ret, error: d.ret && d.ret.error, today, days: RET_DAYS, _stale: d._stale};
   }
   async function retentionAll(propIds) {
     return Object.fromEntries(await Promise.all(propIds.map(async id => {
       try { return [id, await retention(id)]; }
-      catch (e) { if (e instanceof NeedLogin) throw e; return [id, {ret: {error: e.message}}]; }
+      catch (e) { if (e instanceof NeedLogin) throw e; return [id, {error: e.message}]; }
     })));
   }
 
-  // Who played in the last 30 minutes, per property; a property that fails keeps its error.
-  async function livePlayers(propIds) {
-    const one = async prop => {
-      const game = (CFG.games || {})[prop];
-      try {
-        const [rt, dev, tz] = await Promise.all([
-          runGroup(prop, 'lp', livePlayerReports(game), 'runRealtimeReport', CFG.realtimeCacheSec),
-          runGroup(prop, 'dev', {devices: deviceLookup()}, 'runReport', CFG.reportsCacheSec),
-          timeZone(prop),
-        ]);
-        return [prop, Object.assign({}, dev, rt, {tz, at: rt._at})];
-      } catch (e) {
-        if (e instanceof NeedLogin) throw e;
-        return [prop, {error: e.message}];
-      }
-    };
-    return Object.fromEntries(await Promise.all(propIds.map(one)));
+  // Who removed the game and what they did before: the last 40 removals of the
+  // period, then their events and play time since their first session (up to
+  // 90 days back). GA4 has no player id; a player is country + city + phone + Android.
+  const PKEY = ['countryId', 'cityId', 'deviceModel', 'operatingSystemVersion'];
+  const REMOVERS = 40;
+  async function removers(prop, period, force) {
+    const R = ranges(period), ttl = TTL.removers;
+    const a = await group(prop, 'rmA:' + period, {list: rep(PKEY.concat(['firstSessionDate', 'dateHourMinute']), ['eventCount'], [R.cur],
+      eventIs(G.remove), {limit: REMOVERS, orderBys: [{dimension: {dimensionName: 'dateHourMinute'}, desc: true}]})}, 'runReport', {ttl, force});
+    const list = Array.isArray(a.list) ? a.list : [];
+    if (!list.length) return {list: a.list, steps: [], time: [], _stale: a._stale, _error: a._error};
+    const first = list.map(r => r.firstSessionDate).filter(s => /^\d{8}$/.test(s)).sort()[0];
+    const start = first ? first.slice(0, 4) + '-' + first.slice(4, 6) + '-' + first.slice(6, 8) : R.cur.startDate;
+    const cap = new Date(Date.now() - 89 * 864e5).toISOString().slice(0, 10);
+    const dr = [{startDate: start < cap ? cap : start, endDate: R.cur.endDate}];
+    const who = {orGroup: {expressions: list.map(p => ({andGroup: {expressions:
+      PKEY.map(k => ({filter: {fieldName: k, stringFilter: {value: p[k] || ''}}}))}}))}};
+    const hidden = {notExpression: eventIn(CFG.hiddenEvents || [])};
+    // the key of this list, so a new removal makes a new cache entry
+    const sig = list.map(r => r.dateHourMinute + r.deviceModel).join('').length + ':' + (list[0].dateHourMinute || '');
+    const b = await group(prop, 'rmB:' + period + ':' + sig, {
+      steps: rep(PKEY.concat(['eventName', 'dateHourMinute']), ['eventCount'], dr, {andGroup: {expressions: [who, hidden]}}, {limit: 25000}),
+      time: rep(PKEY, ['userEngagementDuration', 'sessions'], dr, who, {limit: 1000}),
+    }, 'runReport', {ttl});
+    return {list, steps: b.steps, time: b.time, _stale: a._stale || b._stale, _error: a._error || b._error};
   }
 
-  async function players(prop, period) {
-    const game = (CFG.games || {})[prop];
-    const [data, tz] = await Promise.all([
-      runGroup(prop, 'pl:' + period, playerReports(period, game), 'runReport', CFG.reportsCacheSec),
-      timeZone(prop),
-    ]);
-    return Object.assign({}, data, propertyDays(tz, period), {tz});
+  // Lowest hourly tokens left over the properties seen.
+  function quotaLeft() {
+    const v = Object.entries(quota).filter(([k]) => k.endsWith('|core')).map(([, q]) => q.remaining);
+    return v.length ? Math.min(...v) : null;
   }
 
-  // One player's every event in the period, by the minute, with all the journey
-  // params. The player filter takes 5 of the 9 dimensions, so it is one report
-  // for the steps and one per param (minute + event + param), joined on the page.
-  async function playerDetail(prop, period, p) {
-    const J = journeyCfg((CFG.games || {})[prop]);
-    const [start, end] = PERIODS[period];
-    const key = PKEY.map(k => ({filter: {fieldName: k, stringFilter: {value: p[k] || ''}}}));
-    const body = extra => withFilter({
-      dateRanges: [{startDate: ago(start), endDate: ago(end)}],
-      dimensions: dims(['dateHourMinute', 'eventName'].concat(extra)),
-      metrics: dims(['eventCount']), limit: 10000,
-    }, false, {andGroup: {expressions: key.concat([notEvents(noise())])}});
-    const reports = {pd_steps: body([])};
-    J.detail.forEach((dim, i) => reports['pd_p' + i] = body([cd(dim)]));
-    const k = 'pd:' + period + ':' + PKEY.map(x => p[x]).join('|');
-    return runGroup(prop, k, reports, 'runReport', CFG.reportsCacheSec);
-  }
-
-  window.GA4 = {NeedLogin, initAuth, signIn, signOut, signedIn, properties, realtime, reports, overview,
-                livePlayers, players, playerDetail, journeyCfg, PKEY, retention, retentionAll,
-                clearCache: () => cache.clear(), PERIODS};
+  window.GA4 = {NeedLogin, initAuth, signIn, signOut, signedIn, properties, timeZone, game, overview,
+                realtime, realtimeAll, retention, retentionAll, removers, quotaLeft, PKEY, PERIODS,
+                clearCache: () => { mem.clear(); pruneCache(); }};
 })();

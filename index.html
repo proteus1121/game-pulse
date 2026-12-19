@@ -5,264 +5,230 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Game Pulse</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
 <style>
-/* Layout: one control-room column - live strip on top, period switcher + tiles, then charts and tables in a wrapping grid. */
 :root {
-  --bg: #0f1216;
-  --panel: #161b21;
-  --line: #252c35;
-  --fg: #e3e8ee;
-  --muted: #8693a3;
-  --accent: #4fb3ff;
-  --accent-soft: rgba(79, 179, 255, .22);
+  --bg: #0c0f14;
+  --bg2: #10151c;
+  --panel: #141a22;
+  --panel2: #18202a;
+  --line: #232c38;
+  --fg: #e8edf3;
+  --muted: #8592a3;
+  --faint: #5b6776;
+  --accent: #5aa9ff;
+  --accent-soft: rgba(90, 169, 255, .16);
   --good: #3ccf8e;
   --bad: #ff6b6b;
   --warn: #f2b84b;
-  --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --sans: Inter, "Segoe UI", system-ui, sans-serif;
   --mono: "JetBrains Mono", Consolas, ui-monospace, monospace;
-  /* one colour per game on the "all games" charts, fixed order */
+  /* one colour per game, fixed order (validated categorical palette) */
   --c1: #3987e5; --c2: #d95926; --c3: #199e70; --c4: #c98500;
   --c5: #d55181; --c6: #008300; --c7: #9085e9; --c8: #e66767;
+  /* what the numbers are about */
+  --k-play: #5aa9ff; --k-ads: #f2b84b; --k-money: #3ccf8e; --k-review: #b48cff; --k-leave: #ff6b6b;
   color-scheme: dark;
 }
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {
-    --bg: #f3f5f8; --panel: #ffffff; --line: #dde2e9; --fg: #18202a; --muted: #5d6b7c;
-    --accent: #1673c9; --accent-soft: rgba(22, 115, 201, .16);
-    --good: #138a55; --bad: #cf3434; --warn: #a86b00; color-scheme: light;
-    --c1: #2a78d6; --c2: #eb6834; --c3: #1baf7a; --c4: #eda100;
-    --c5: #e87ba4; --c6: #008300; --c7: #6250d6; --c8: #e34948;
-  }
-}
 :root[data-theme="light"] {
-  --bg: #f3f5f8; --panel: #ffffff; --line: #dde2e9; --fg: #18202a; --muted: #5d6b7c;
-  --accent: #1673c9; --accent-soft: rgba(22, 115, 201, .16);
+  --bg: #f4f6f9; --bg2: #eef1f5; --panel: #ffffff; --panel2: #f7f9fb; --line: #dfe4eb; --fg: #17202b;
+  --muted: #5b6878; --faint: #8b96a4; --accent: #1673c9; --accent-soft: rgba(22, 115, 201, .12);
   --good: #138a55; --bad: #cf3434; --warn: #a86b00; color-scheme: light;
   --c1: #2a78d6; --c2: #eb6834; --c3: #1baf7a; --c4: #eda100;
   --c5: #e87ba4; --c6: #008300; --c7: #6250d6; --c8: #e34948;
+  --k-play: #1673c9; --k-ads: #b47a00; --k-money: #138a55; --k-review: #7a4fd6; --k-leave: #cf3434;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-main { display: contents; }
 body {
-  margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(--sans);
-  padding-block: 20px 40px;
-  padding-left: max(16px, env(safe-area-inset-left, 0px));
-  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  margin: 0; color: var(--fg); font: 14px/1.45 var(--sans); min-height: 100vh;
+  background: radial-gradient(1200px 500px at 10% -10%, rgba(90,169,255,.10), transparent 60%), var(--bg);
+  padding: 0 max(16px, env(safe-area-inset-right, 0px)) 48px max(16px, env(safe-area-inset-left, 0px));
 }
-.wrap { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
-h1 { font-size: 18px; margin: 0; font-weight: 600; letter-spacing: .01em; }
-h2 { font-size: 12px; margin: 0 0 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.wrap { max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+button { font-family: inherit; }
+button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- header */
+header.top {
+  position: sticky; top: 0; z-index: 5; margin: 0 -16px; padding: 14px 16px 12px;
+  background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px;
+}
+.row1 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
+.brand svg { width: 26px; height: 26px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .tabs button {
-  font: 500 13px var(--sans); color: var(--muted); background: transparent;
-  border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer;
+  font: 500 13px var(--sans); color: var(--muted); background: var(--panel); display: inline-flex; align-items: center; gap: 7px;
+  border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; transition: .15s;
 }
+.tabs button:hover { color: var(--fg); }
 .tabs button[aria-pressed="true"] { color: var(--fg); border-color: var(--accent); background: var(--accent-soft); }
-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.status { margin-left: auto; color: var(--muted); font: 12px var(--mono); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.tabs .gd { width: 8px; height: 8px; border-radius: 50%; }
+.tabs .live { font: 600 11px var(--mono); color: var(--good); }
+.status { margin-left: auto; display: flex; gap: 10px; align-items: center; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); display: inline-block; margin-right: 6px; }
-.dot.stale { background: var(--warn); }
-.dot.err { background: var(--bad); }
-.ghost { font: 12px var(--mono); color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
-.live { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 20px; align-items: end; }
-.big { font: 600 56px/1 var(--mono); font-variant-numeric: tabular-nums; }
-.big small { display: block; font: 12px var(--sans); color: var(--muted); margin-top: 8px; }
-.sechead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 12px; }
-.sechead h2 { margin: 0; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; padding: 2px; background: var(--panel); }
-.seg button {
-  font: 500 13px var(--sans); color: var(--muted); background: transparent; border: 0;
-  border-radius: 6px; padding: 5px 14px; cursor: pointer;
-}
+.dot.stale { background: var(--warn); } .dot.err { background: var(--bad); }
+.quota { display: inline-flex; align-items: center; gap: 6px; }
+.quota .qbar { width: 54px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.quota .qbar i { display: block; height: 100%; background: var(--good); }
+.ghost { font: 500 12px var(--sans); color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px 11px; cursor: pointer; }
+.ghost:hover { border-color: var(--accent); }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 10px; padding: 3px; background: var(--panel); gap: 2px; }
+.seg button { font: 500 13px var(--sans); color: var(--muted); background: transparent; border: 0; border-radius: 7px; padding: 6px 13px; cursor: pointer; }
+.seg button:hover { color: var(--fg); }
 .seg button[aria-pressed="true"] { color: var(--fg); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-@media (min-width: 1100px) { .tiles { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
-@media (max-width: 520px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.tile .label { color: var(--muted); font-size: 12px; }
-.tile .val { font: 600 26px/1.15 var(--mono); font-variant-numeric: tabular-nums; }
-.tile .sub { font: 12px var(--mono); color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.loading .tile .val, .loading .chart { opacity: .45; transition: opacity .2s; }
-.pill { font: 600 11px var(--mono); padding: 1px 6px; border-radius: 4px; border: 1px solid currentColor; }
-.pill.up { color: var(--good); } .pill.down { color: var(--bad); } .pill.flat { color: var(--muted); }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
-.wide { grid-column: 1 / -1; }
-svg { display: block; width: 100%; height: auto; }
-svg text { fill: var(--muted); font: 10px var(--mono); }
-.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 8px; flex-wrap: wrap; }
-.legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 6px; background: var(--accent); }
-.legend i.y { background: var(--muted); }
-.legend i.n { background: var(--good); height: 8px; }
-.tbl { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-th { font-weight: 500; color: var(--muted); font-size: 12px; }
-td.n, th.n { text-align: right; font-family: var(--mono); }
-td.reason { white-space: normal; word-break: break-all; font-family: var(--mono); font-size: 12px; }
-.bar { height: 6px; background: var(--accent-soft); border-radius: 3px; position: relative; min-width: 40px; }
-.bar span { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 3px; }
-.contents { display: contents; }
-.insights { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-bottom: 14px; }
-.insight { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 12px; }
-.insight.bad { border-left-color: var(--bad); }
-.insight.warn { border-left-color: var(--warn); }
-.insight b { display: block; font: 600 20px/1.2 var(--mono); margin-bottom: 2px; }
-.insight span { color: var(--muted); font-size: 12px; }
-tr.hot td { background: color-mix(in srgb, var(--bad) 10%, transparent); }
-td.lvl { font-family: var(--mono); }
-#levelsTable { max-height: 460px; overflow-y: auto; margin-top: 8px; }
-#levelsTable thead th { position: sticky; top: 0; background: var(--panel); }
-.ev small { display: block; color: var(--muted); font: 11px var(--mono); }
-.ev { white-space: normal; }
-.sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; flex: none; }
-.hint { color: var(--muted); font-size: 12px; margin: -6px 0 12px; }
-.cmpgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px 28px; }
-.cmp h3 { font-size: 13px; font-weight: 600; margin: 0 0 2px; }
-.cmp .hint { margin: 0 0 10px; }
-.cmprow { display: grid; grid-template-columns: minmax(80px, 110px) 1fr auto; gap: 10px; align-items: center; padding: 4px 0; }
-.cmprow .name { display: flex; align-items: center; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cmprow .track { position: relative; height: 14px; }
-.cmprow .fill { position: absolute; inset: 0 auto 0 0; border-radius: 0 4px 4px 0; min-width: 2px; }
-.cmprow .prev { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--fg); opacity: .55; border-radius: 1px; }
-.cmprow .v { font: 600 13px var(--mono); font-variant-numeric: tabular-nums; display: flex; gap: 6px; align-items: center; justify-content: flex-end; min-width: 92px; }
-.legend .gl { display: inline-flex; align-items: center; }
-.legend i.sw { width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
-.ovlive { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 20px; align-items: center; }
-tr.click { cursor: pointer; }
-tr.click:hover td { background: var(--accent-soft); }
-td.game { display: flex; align-items: center; font-weight: 500; }
-/* breakdowns grouped by topic: one collapsible panel per group, small tables inside */
-details.group > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-details.group > summary::-webkit-details-marker { display: none; }
-details.group > summary h2 { margin: 0; }
-details.group > summary h2::before { content: '▸ '; display: inline-block; width: 1.2em; }
-details.group[open] > summary h2::before { content: '▾ '; }
-details.group > summary .note { flex: 1 1 260px; }
-details.group[open] > summary { margin-bottom: 14px; }
-.subgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px 28px; }
-.sub h3 { font-size: 13px; font-weight: 600; margin: 0 0 2px; }
-.sub .hint { margin: 0 0 6px; }
-.sub table td, .sub table th { padding: 4px 6px; }
-td.v { white-space: normal; }
-.group .note.more { margin-top: 12px; }
-.foot { color: var(--muted); font-size: 11px; margin: 6px 0 0; }
-.hbars { display: flex; flex-direction: column; gap: 2px; }
-.hrow, .vrow { display: grid; grid-template-columns: minmax(70px, 38%) 1fr 36px auto; gap: 8px; align-items: center; padding: 3px 0; font-size: 13px; }
-.hrow .lab, .vrow .lab, .splitleg .lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hrow .track { height: 10px; background: var(--accent-soft); border-radius: 3px; position: relative; }
-.hrow .fill { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 3px; min-width: 2px; }
-.pct { font: 600 12px var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
-.cnt { font: 11px var(--mono); color: var(--muted); text-align: right; white-space: nowrap; min-width: 56px; }
-.vbar { display: flex; height: 10px; border-radius: 3px; overflow: hidden; background: var(--line); }
-.vbar .good { background: var(--good); } .vbar .bad { background: var(--bad); opacity: .8; }
-.vsum { margin: 0 0 8px; font-size: 12px; color: var(--muted); display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
-.vsum b { font: 600 20px var(--mono); color: var(--fg); margin-right: -6px; }
-.vsum .sw { margin-right: 4px; }
-.split { display: flex; height: 18px; border-radius: 4px; overflow: hidden; gap: 2px; margin: 4px 0 10px; }
-.split span { min-width: 3px; }
-.splitleg { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
-.splitleg div { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
-.splitleg .sw { margin: 0; }
-.splitleg b { font: 600 13px var(--mono); }
-details.more > summary { cursor: pointer; color: var(--accent); font-size: 12px; padding: 4px 0; list-style: none; }
-svg.hist text { font-size: 9px; }
-.wide2 { grid-column: 1 / -1; }
-table.matrix small { color: var(--muted); font-size: 11px; margin-left: 4px; }
-/* two sections: the last 30 minutes, the selected period */
-.block { display: flex; flex-direction: column; gap: 20px; }
-h2.sec { font-size: 15px; color: var(--fg); text-transform: none; letter-spacing: 0; margin: 0; }
-.sechead .note { flex: 1 1 240px; }
-.secline { border: 0; border-top: 1px solid var(--line); margin: 8px 0 0; width: 100%; }
-/* players: one row per player with a time strip; a click opens the step-by-step journey */
-.legend.kinds { gap: 6px 16px; margin-bottom: 10px; }
-svg.mk { display: inline-block; width: 12px; height: 14px; vertical-align: -2px; margin-right: 4px; flex: none; overflow: visible; }
-table.players td { vertical-align: middle; }
-table.players td small { display: block; color: var(--muted); font-size: 11px; }
-tr.pl { cursor: pointer; }
-tr.pl:hover td, tr.pl.open td { background: var(--accent-soft); }
-tr.pl:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-td.who > span { display: inline-block; vertical-align: top; }
-.cc { display: inline-block; vertical-align: top; font: 600 10px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; margin: 2px 8px 0 0; color: var(--muted); }
-.newdot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--good); margin-left: 6px; vertical-align: 2px; }
-.muted { color: var(--muted); }
-.ok { color: var(--good); }
-th.axis, td.tl { width: 50%; min-width: 300px; padding-left: 4px; padding-right: 4px; }
-th.axis { vertical-align: bottom; }
-svg.strip { width: 100%; }
-svg.strip text { font-size: 10px; }
-svg.axis text { font-size: 11px; }
-tr.detail > td { background: color-mix(in srgb, var(--accent-soft) 40%, transparent); white-space: normal; padding: 12px 14px; }
-.jsess { margin-bottom: 14px; max-width: 760px; }
-.jsess h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; display: inline; }
-.jsess > summary { cursor: pointer; list-style: none; margin-bottom: 4px; }
-.jsess > summary::-webkit-details-marker { display: none; }
-.jsess > summary h4::before { content: '▸ '; color: var(--muted); }
-.jsess[open] > summary h4::before { content: '▾ '; }
-.jsess h4 .note { font-weight: 400; }
-.jlist { display: flex; flex-direction: column; margin-top: 6px; }
-.jrow { display: grid; grid-template-columns: 92px 16px minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 2px 0; font-size: 13px; border-bottom: 1px dashed var(--line); }
-.jrow .tm { font: 12px var(--mono); color: var(--muted); }
-.jrow .tx { overflow: hidden; text-overflow: ellipsis; }
-.jrow.k-bad .tx { color: var(--bad); font-weight: 600; }
-.jrow.k-money .tx { font-weight: 500; }
-.ctrl { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 4px 0 10px; }
-.ctrl input, .ctrl select { font: 13px var(--sans); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
-.ctrl input { flex: 0 1 300px; min-width: 0; }
-.morebtn { margin-top: 10px; }
-.funnel { max-width: 720px; margin-bottom: 12px; }
-.funnel .lab { display: flex; align-items: center; }
-.funnel .hrow { grid-template-columns: minmax(150px, 34%) 1fr 40px auto; }
-/* retention: heat cells, one hue, text stays in the text colour */
-table.ret td.rc { font-family: var(--mono); min-width: 64px; }
-table.ret td.rc.empty { color: var(--muted); }
-table.ret td, table.ret th { padding: 5px 8px; }
-#retCards { margin-bottom: 8px; }
-.panel.loading table { opacity: .5; transition: opacity .2s; }
-.empty, .err { color: var(--muted); font-size: 13px; padding: 8px 0; }
-.err { color: var(--bad); font-family: var(--mono); font-size: 12px; word-break: break-word; }
+.row2 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.row2 .note { flex: 1 1 260px; }
+
+/* ---------- panels */
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; min-width: 0; }
+.panel > h2, .ph h2 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+.ph { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 14px; }
+.ph .note { flex: 1 1 200px; }
+.panel > h2 { margin-bottom: 4px; }
 .note { color: var(--muted); font-size: 12px; }
-.signin { max-width: 460px; margin: 12vh auto 0; display: flex; flex-direction: column; gap: 14px; }
-.signin h2 { font-size: 22px; text-transform: none; letter-spacing: 0; color: var(--fg); margin: 0; }
-.signin p { margin: 0; color: var(--muted); }
-.primary {
-  font: 600 14px var(--sans); color: #fff; background: var(--accent); border: 0; border-radius: 8px;
-  padding: 10px 18px; cursor: pointer; align-self: flex-start;
-}
-.banner {
-  display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between;
-  border: 1px solid var(--warn); border-radius: 10px; padding: 10px 14px; color: var(--fg);
-}
-.banner .primary { padding: 6px 14px; font-size: 13px; }
-@media (max-width: 640px) {
-  .live, .ovlive { grid-template-columns: 1fr; }
-  .big { font-size: 44px; }
-  .status { margin-left: 0; }
-}
+.hint { color: var(--muted); font-size: 12px; margin: 0 0 14px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+.wide { grid-column: 1 / -1; }
+.k-play { --k: var(--k-play); } .k-ads { --k: var(--k-ads); } .k-money { --k: var(--k-money); }
+.k-review { --k: var(--k-review); } .k-leave { --k: var(--k-leave); }
+.panel.kind { border-top: 3px solid var(--k); }
+.icon { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: color-mix(in srgb, var(--k) 18%, transparent); color: var(--k); font-size: 14px; flex: none; }
+
+/* ---------- live hero */
+.hero { display: grid; grid-template-columns: minmax(200px, 280px) 1fr; gap: 24px; align-items: center;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 10%, var(--panel)), var(--panel) 60%); }
+.big { font: 700 64px/1 var(--mono); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.bigcap { color: var(--muted); font-size: 13px; margin-top: 8px; display: flex; align-items: center; gap: 6px; }
+.livechips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); cursor: pointer; font-size: 13px; color: var(--fg); }
+.chip b { font: 600 16px var(--mono); }
+.chip:hover { border-color: var(--accent); }
+.chip.zero { opacity: .55; }
 @media (prefers-reduced-motion: no-preference) {
-  .dot.live-pulse { animation: pulse 2s ease-in-out infinite; }
+  .pulse { animation: pulse 2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .35; } }
 }
+
+/* ---------- KPI tiles */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+@media (min-width: 1240px) { .tiles { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; position: relative; overflow: hidden; }
+.tile::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--k, var(--accent)); }
+.tile .lab { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.tile .val { font: 600 28px/1.1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.tile .val small { font: 500 13px var(--sans); color: var(--muted); margin-left: 4px; letter-spacing: 0; }
+.tile .sub { font-size: 12px; color: var(--muted); display: flex; gap: 6px 8px; align-items: center; flex-wrap: wrap; }
+.pill { font: 600 11px var(--mono); padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, currentColor 14%, transparent); white-space: nowrap; }
+.pill.up { color: var(--good); } .pill.down { color: var(--bad); } .pill.flat { color: var(--muted); }
+.loading .val, .loading .chart, .loading table { opacity: .45; transition: opacity .2s; }
+
+/* ---------- charts */
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--muted); font: 10.5px var(--sans); }
+.legend { display: flex; gap: 6px 16px; font-size: 12px; color: var(--muted); margin: 0 0 10px; flex-wrap: wrap; align-items: center; }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.legend i.box { height: 10px; width: 10px; border-radius: 3px; }
+.legend i.dash { background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 7px) !important; }
+.hit { fill: transparent; cursor: crosshair; }
+.hit:hover { fill: color-mix(in srgb, var(--fg) 6%, transparent); }
+#tip { position: fixed; z-index: 50; pointer-events: none; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px;
+  padding: 8px 10px; font-size: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.35); max-width: 300px; }
+#tip b { font-weight: 600; } #tip .tr { display: flex; justify-content: space-between; gap: 14px; } #tip .tr span:last-child { font-family: var(--mono); }
+#tip i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+
+/* ---------- bars, tables */
+.hbars { display: flex; flex-direction: column; gap: 4px; }
+.hrow { display: grid; grid-template-columns: minmax(90px, 40%) 1fr auto; gap: 10px; align-items: center; font-size: 13px; padding: 2px 0; }
+.hrow .lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hrow .track { display: block; height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; }
+.hrow .fill { display: block; height: 100%; background: var(--k, var(--accent)); border-radius: 5px; min-width: 2px; }
+.hrow .v { font: 600 12.5px var(--mono); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hrow .v small { color: var(--muted); font-weight: 400; margin-left: 4px; }
+.tbl { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-weight: 500; color: var(--muted); font-size: 12px; }
+th.n { text-align: right; }
+td.n { text-align: right; font-family: var(--mono); font-size: 13px; }
+tr.quiet td { opacity: .5; }
+td.n small { display: block; color: var(--muted); font-size: 11px; font-family: var(--sans); }
+tr.click { cursor: pointer; } tr.click:hover td { background: var(--accent-soft); }
+td.game { font-weight: 600; } td.game .gd { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 9px; }
+.minis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.mini { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.mini b { display: block; font: 600 20px var(--mono); }
+.mini span { color: var(--muted); font-size: 12px; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px 28px; }
+h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
+
+/* ---------- removers */
+.rm { border-top: 1px solid var(--line); }
+.rm > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 34px minmax(150px, 1.1fr) minmax(150px, 1fr) 2fr; gap: 12px; align-items: center; padding: 10px 4px; }
+.rm > summary::-webkit-details-marker { display: none; }
+.rm > summary:hover { background: var(--accent-soft); }
+.cc { font: 600 10.5px var(--mono); border: 1px solid var(--line); border-radius: 5px; padding: 2px 5px; color: var(--muted); text-align: center; }
+.rm .who b { display: block; font-weight: 500; } .rm small { color: var(--muted); font-size: 12px; }
+.rm .when b { font-family: var(--mono); font-weight: 600; }
+.acts { display: flex; flex-wrap: wrap; gap: 4px; }
+.act { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.act.ads { border-color: color-mix(in srgb, var(--k-ads) 60%, var(--line)); }
+.act.leave { border-color: color-mix(in srgb, var(--k-leave) 70%, var(--line)); color: var(--k-leave); }
+.act.money { border-color: color-mix(in srgb, var(--k-money) 60%, var(--line)); }
+.act.last { font-weight: 600; }
+.timeline { padding: 4px 4px 14px 50px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.timeline div { display: grid; grid-template-columns: 110px 1fr auto; gap: 10px; }
+.timeline .tm { font: 12px var(--mono); color: var(--muted); }
+.timeline .gap { color: var(--faint); font-size: 12px; padding: 2px 0; display: block; }
+.timeline .rmv { color: var(--k-leave); font-weight: 600; }
+@media (max-width: 760px) {
+  .rm > summary { grid-template-columns: 34px 1fr; }
+  .rm > summary .when, .rm > summary .acts { grid-column: 2; }
+  .hero { grid-template-columns: 1fr; }
+  .big { font-size: 48px; }
+  .status { margin-left: 0; }
+}
+
+/* ---------- misc */
+.empty, .err { color: var(--muted); font-size: 13px; padding: 8px 0; }
+.err { color: var(--bad); font-size: 12px; word-break: break-word; }
+.signin { max-width: 460px; margin: 14vh auto 0; display: flex; flex-direction: column; gap: 14px; }
+.signin h2 { font-size: 22px; margin: 0; }
+.signin p { margin: 0; color: var(--muted); }
+.primary { font: 600 14px var(--sans); color: #fff; background: var(--accent); border: 0; border-radius: 10px; padding: 10px 18px; cursor: pointer; align-self: flex-start; }
+.banner { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; border: 1px solid var(--warn); border-radius: 12px; padding: 10px 14px; background: color-mix(in srgb, var(--warn) 8%, var(--panel)); }
+.banner .primary { padding: 6px 14px; font-size: 13px; }
+.foot { color: var(--faint); font-size: 11.5px; margin: 12px 0 0; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header>
-    <h1>Game Pulse</h1>
-    <nav class="tabs" id="tabs" aria-label="Проекты"></nav>
-    <div class="status">
-      <span id="status" hidden><span class="dot stale"></span>загрузка…</span>
-      <button class="ghost" id="refresh" type="button" hidden>Обновить</button>
-      <button class="ghost" id="signout" type="button" hidden>Выйти</button>
+  <header class="top">
+    <div class="row1">
+      <div class="brand">
+        <svg viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="7" fill="var(--accent-soft)"/><polyline points="4,14 8,14 10,8 13,19 16,11 18,14 22,14" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Game Pulse
+      </div>
+      <nav class="tabs" id="tabs" aria-label="Игры"></nav>
+      <div class="status">
+        <span id="status" hidden></span>
+        <span class="quota" id="quota" hidden></span>
+        <button class="ghost" id="refresh" type="button" hidden>Обновить</button>
+        <button class="ghost" id="theme" type="button" title="Тема">◐</button>
+        <button class="ghost" id="signout" type="button" hidden>Выйти</button>
+      </div>
+    </div>
+    <div class="row2" id="row2" hidden>
+      <div class="seg" id="periods" role="group" aria-label="Период"></div>
+      <span class="note" id="periodNote"></span>
     </div>
   </header>
 
   <section class="panel signin" id="signin">
     <h2>Вход</h2>
-    <p>Дашборд читает Google Analytics от имени твоего Google-аккаунта, только на чтение. Видны все GA4-ресурсы, к которым у аккаунта есть доступ.</p>
+    <p>Дашборд читает Google Analytics от имени твоего Google-аккаунта, только на чтение.</p>
     <button class="primary" id="signinBtn" type="button">Войти через Google</button>
     <p class="err" id="signinErr" hidden></p>
   </section>
@@ -271,943 +237,651 @@ table.ret td, table.ret th { padding: 5px 8px; }
     <span>Сессия Google закончилась, данные не обновляются.</span>
     <button class="primary" id="reloginBtn" type="button">Войти снова</button>
   </div>
+  <div class="banner" id="quotaBanner" hidden><span id="quotaText"></span></div>
 
-  <main id="app" hidden>
-  <section class="block" id="liveBlock">
-  <div class="sechead"><h2 class="sec">Последние 30 минут</h2><span class="note">Realtime GA4, обновляется каждую минуту</span></div>
-  <section class="panel ovlive" id="ovLive" hidden>
-    <div>
-      <h2>Сейчас во всех играх</h2>
-      <div class="big" id="ovRtTotal">–<small>игроков за последние 30 минут</small></div>
-    </div>
-    <div id="ovRtGames"></div>
-  </section>
+  <main id="app" hidden style="display:contents">
+    <!-- live -->
+    <section class="panel hero" id="hero">
+      <div>
+        <div class="big" id="rtTotal">–</div>
+        <div class="bigcap"><span class="dot pulse"></span><span id="rtCap">играют сейчас (последние 30 минут)</span></div>
+      </div>
+      <div id="rtSide"></div>
+    </section>
 
-  <section class="panel live" id="gameLive">
-    <div>
-      <h2>Сейчас в игре</h2>
-      <div class="big" id="rtTotal">–<small>активных за последние 30 минут</small></div>
-    </div>
-    <div>
-      <div class="legend"><span>Активные пользователи по минутам, слева 30 мин назад, справа сейчас</span></div>
-      <div id="rtMinutes"></div>
-    </div>
-  </section>
-
-  <section class="panel" id="livePlayersPanel">
-    <h2 id="livePlayersTitle">Кто играет</h2>
-    <div class="legend kinds" id="liveKinds"></div>
-    <div id="livePlayers"><div class="empty">Загрузка…</div></div>
-  </section>
-
-  <section class="grid" id="liveGrid">
-    <div class="panel"><h2>События, 30 мин</h2><div class="tbl" id="rtEvents"></div></div>
-    <div class="panel"><h2>Страны, 30 мин</h2><div class="tbl" id="rtCountries"></div></div>
-  </section>
-  </section>
-
-  <hr class="secline">
-
-  <section id="periodSection" class="block">
-    <div class="sechead">
-      <h2 class="sec" id="periodTitle">Сегодня</h2>
-      <div class="seg" id="periods" role="group" aria-label="Период"></div>
-    </div>
     <div class="tiles" id="tiles"></div>
-    <p class="note" id="filterNote" style="margin:0"></p>
-    <div class="panel" id="playersPanel">
-      <h2 id="playersTitle">Игроки</h2>
-      <p class="hint">Что делали игроки: доля от всех, кто заходил за период. Ниже — каждый игрок отдельно.</p>
-      <div id="playersFunnel"></div>
-      <div class="legend kinds" id="periodKinds"></div>
-      <div id="players"><div class="empty">Загрузка…</div></div>
-    </div>
-  </section>
 
-  <section class="grid" id="charts">
-    <div class="panel wide" id="hoursPanel">
-      <h2>По часам</h2>
-      <div class="legend"><span><i></i><span id="hoursCur">сегодня</span></span><span><i class="y"></i><span id="hoursPrev">вчера</span></span></div>
-      <div class="chart" id="hours"></div>
-    </div>
-    <div class="panel wide">
-      <h2 id="daysTitle">По дням</h2>
-      <div class="legend"><span><i></i>активные</span><span><i class="n"></i>новые</span><span id="daysHint"></span></div>
-      <div class="chart" id="days"></div>
-    </div>
-    <div class="panel wide" id="retPanel">
-      <h2>Возвращаемость (retention)</h2>
-      <p class="hint">Из игроков, впервые открывших игру в этот день, — сколько зашли снова через N дней. Новые игроки за последние 5 недель, не зависит от выбранного периода.</p>
-      <div class="insights" id="retCards"></div>
-      <div class="chart" id="retCurve"></div>
-      <div id="retention"><div class="empty">Загрузка…</div></div>
-      <p class="foot">Чем темнее клетка, тем больше вернулись. Серым — меньше 10 игроков в базе, точка — день ещё не прошёл. Наведи на клетку — сколько из скольких.</p>
-    </div>
-    <div class="panel wide" id="levelsPanel" hidden>
-      <h2 id="levelsTitle">Уровни</h2>
-      <div class="insights" id="levelsInsights"></div>
-      <div class="legend" id="levelsLegend"><span><i></i>начали уровень</span><span><i class="n"></i>прошли</span><span>игроков, по уровням</span></div>
-      <div class="chart" id="levelsChart"></div>
-      <div class="tbl" id="levelsTable"></div>
-      <p class="note" id="levelsNote"></p>
-    </div>
-    <div id="breakdowns" class="contents"></div>
-    <div class="panel"><h2>События игры</h2><div class="tbl" id="events"></div></div>
-    <div class="panel" id="reasonsPanel"><h2 id="reasonsTitle">Ошибки покупок</h2><div class="tbl" id="reasons"></div></div>
-    <div class="panel" id="lossesPanel"><h2 id="lossesTitle">Причины проигрышей</h2><div class="tbl" id="losses"></div></div>
-    <div class="panel"><h2 id="versionsTitle">Версии</h2><div class="tbl" id="versions"></div></div>
-    <div class="panel"><h2 id="countriesTitle">Страны</h2><div class="tbl" id="countries"></div></div>
-  </section>
+    <!-- all games -->
+    <section class="grid" id="ovGrid">
+      <div class="panel wide">
+        <div class="ph"><h2>Игры рядом</h2><span class="note" id="ovNote"></span></div>
+        <div class="tbl" id="ovTable"></div>
+        <p class="foot">«В день» — среднее за день выбранного периода. Время — сколько в среднем за день проводит в игре один игрок. Процент — изменение к предыдущему такому же периоду. Нажми на строку — откроется игра.</p>
+      </div>
+      <div class="panel wide">
+        <div class="ph"><h2>Игроки в день</h2><span class="note" id="ovDaysNote"></span></div>
+        <div class="legend" id="ovLegend"></div>
+        <div class="chart" id="ovDays"></div>
+      </div>
+    </section>
 
-  <section class="grid" id="ovCharts" hidden>
-    <div class="panel wide">
-      <h2 id="ovCmpTitle">Игры рядом</h2>
-      <p class="hint">Цветная полоса — выбранный период, тонкая чёрточка — предыдущий такой же период. Процент — изменение к нему.</p>
-      <div class="insights" id="ovInsights"></div>
-      <div class="cmpgrid" id="ovCmp"></div>
-    </div>
-    <div class="panel wide">
-      <h2>Возвращаемость (retention)</h2>
-      <p class="hint">Доля новых игроков за последние 5 недель, которые зашли снова через N дней. Нажми на строку, чтобы открыть игру.</p>
-      <div id="ovRetention"><div class="empty">Загрузка…</div></div>
-    </div>
-    <div class="panel wide">
-      <h2 id="ovDaysTitle">Игроки по дням</h2>
-      <p class="hint">Высота столбика — все активные игроки за день, цветные куски — сколько из них в каждой игре. Наведи на кусок, чтобы увидеть число.</p>
-      <div class="legend" id="ovDaysLegend"></div>
-      <div class="chart" id="ovDays"></div>
-    </div>
-    <div class="panel wide">
-      <h2 id="ovTableTitle">Сводка по играм</h2>
-      <p class="hint">Нажми на строку, чтобы открыть игру.</p>
-      <div class="tbl" id="ovTable"></div>
-      <p class="note" id="ovNote"></p>
-    </div>
-  </section>
+    <!-- one game -->
+    <section class="grid" id="gameGrid">
+      <div class="panel wide k-play" id="hoursPanel">
+        <div class="ph"><h2>По часам</h2><span class="note">активные игроки</span></div>
+        <div class="legend"><span><i style="background:var(--k-play)"></i><span id="hCur"></span></span><span><i class="dash"></i><span id="hPrev"></span></span></div>
+        <div class="chart" id="hours"></div>
+      </div>
+      <div class="panel wide k-play">
+        <div class="ph"><h2>Игроки</h2><span class="note" id="daysNote"></span></div>
+        <div class="legend"><span><i style="background:var(--k-play)"></i>играли</span><span><i class="box" style="background:var(--c3)"></i>новые</span><span><i class="dash"></i>предыдущий период</span></div>
+        <div class="chart" id="days"></div>
+      </div>
+      <div class="panel k-play">
+        <div class="ph"><h2>Время в игре</h2><span class="note">минут на игрока в день</span></div>
+        <div class="chart" id="timeChart"></div>
+        <div class="minis" id="timeMinis" style="margin:14px 0 0"></div>
+      </div>
+      <div class="panel k-ads">
+        <div class="ph"><h2>Реклама</h2><span class="note">показы</span></div>
+        <div class="chart" id="adsChart"></div>
+        <div id="adsTypes" style="margin-top:14px"></div>
+      </div>
+      <div class="panel k-money">
+        <div class="ph"><h2>Покупки</h2></div>
+        <div class="minis" id="buyMinis"></div>
+        <div id="buyList"></div>
+      </div>
+      <div class="panel k-review">
+        <div class="ph"><h2>Отзывы</h2></div>
+        <div class="minis" id="revMinis"></div>
+        <p class="foot" style="margin-top:0">GA4 видит только, что игра попросила оценку и что окно Google Play открылось. Поставил ли игрок звёзды и какие — только в Play Console.</p>
+      </div>
+      <div class="panel wide k-leave">
+        <div class="ph"><h2>Как быстро уходят</h2><span class="note" id="leaveNote"></span></div>
+        <div class="minis" id="leaveMinis"></div>
+        <div class="two">
+          <div><h3>Через сколько удалили после установки</h3><div id="removeAge"></div></div>
+          <div><h3>Сколько возвращаются</h3><div class="chart" id="retCurve"></div><p class="foot" id="retFoot"></p></div>
+        </div>
+      </div>
+      <div class="panel wide k-leave">
+        <div class="ph"><h2>Почему удалили</h2><span class="note" id="rmNote"></span></div>
+        <div class="two" style="margin-bottom:18px">
+          <div><h3>Последнее, что сделали перед удалением</h3><div id="rmLast"></div></div>
+          <div><h3>Сколько успели поиграть</h3><div id="rmPlayed"></div></div>
+        </div>
+        <h3>Каждый удаливший</h3>
+        <div id="rmList"><div class="empty">Загрузка…</div></div>
+      </div>
+    </section>
   </main>
 </div>
+<div id="tip" hidden></div>
 
 <script src="config.js"></script>
 <script src="ga4.js"></script>
-<script src="journey.js"></script>
-<script src="retention.js"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script>
-const RT_EVERY = 60e3, REPORTS_EVERY = 300e3;
-// Events where growth is bad news - their delta pill flips colour.
-const BAD_EVENTS = new Set(['app_remove', 'purchase_failed', 'level_failed', 'level_fail', 'level_lose', 'run_quit']);
+const CFG = window.GAME_PULSE, G = CFG.groups;
+const RT_EVERY = 60e3, REPORTS_EVERY = 10 * 60e3;
 const PERIODS = {
-  today:     {btn: 'Сегодня', title: 'Сегодня', cur: 'сегодня', prev: 'вчера', col: 'Вчера', where: 'сегодня'},
-  yesterday: {btn: 'Вчера', title: 'Вчера', cur: 'вчера', prev: 'позавчера', col: 'Позавч.', where: 'вчера'},
-  week:      {btn: 'Неделя', title: 'Последние 7 дней', cur: '7 дней', prev: 'пред. 7 дней', col: 'Пред.', where: 'за 7 дней'},
-  month:     {btn: 'Месяц', title: 'Последние 30 дней', cur: '30 дней', prev: 'пред. 30 дней', col: 'Пред.', where: 'за 30 дней'},
+  today: {btn: 'Сегодня', where: 'сегодня', prev: 'вчера'},
+  yesterday: {btn: 'Вчера', where: 'вчера', prev: 'позавчера'},
+  d7: {btn: '7 дней', where: 'за 7 дней', prev: 'пред. 7 дней'},
+  d30: {btn: '30 дней', where: 'за 30 дней', prev: 'пред. 30 дней'},
+  d90: {btn: '3 месяца', where: 'за 3 месяца', prev: 'пред. 3 месяца'},
+  d180: {btn: '6 месяцев', where: 'за 6 месяцев', prev: 'пред. 6 месяцев'},
+  d365: {btn: 'Год', where: 'за год', prev: 'пред. год'},
 };
+const ALL = 'all';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const num = v => Number(v) || 0;
-const fmt = v => num(v).toLocaleString('ru-RU', {maximumFractionDigits: 1});
-const dur = s => { s = Math.round(num(s)); return s >= 60 ? Math.floor(s / 60) + 'м ' + String(s % 60).padStart(2, '0') + 'с' : s + 'с'; };
+const fmt = (v, d = 0) => num(v).toLocaleString('ru-RU', {maximumFractionDigits: d});
+const fmt1 = v => fmt(v, num(v) < 10 ? 1 : 0);
+const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '–';
+const mins = s => { s = num(s); if (s < 60) return Math.round(s) + ' с'; const m = s / 60; return m < 60 ? fmt(m, m < 10 ? 1 : 0) + ' мин' : fmt(m / 60, 1) + ' ч'; };
+const money = v => num(v) ? num(v).toLocaleString('ru-RU', {style: 'currency', currency: 'USD', maximumFractionDigits: 2}) : '–';
+const evName = e => (CFG.events || {})[e] || e;
+const plural = (n, a, b, c) => { n = Math.abs(n) % 100; const k = n % 10; return n > 10 && n < 20 ? c : k === 1 ? a : k > 1 && k < 5 ? b : c; };
+const region = (() => { try { const d = new Intl.DisplayNames(['ru'], {type: 'region'}); return c => { try { return d.of(c); } catch { return c; } }; } catch { return c => c; } })();
+const wall = s => Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +(s.slice(8, 10) || 0), +(s.slice(10, 12) || 0));
+const dm = s => s.slice(6, 8) + '.' + s.slice(4, 6);
+const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+const dayLabel = s => WD[new Date(wall(s)).getUTCDay()] + ' ' + dm(s);
+const hm = s => s.slice(8, 10) + ':' + s.slice(10, 12);
+const ago = ms => { const m = ms / 60e3; return m < 60 ? Math.max(1, Math.round(m)) + ' мин' : m < 48 * 60 ? fmt(m / 60, m < 600 ? 1 : 0) + ' ч' : Math.round(m / 1440) + ' ' + plural(Math.round(m / 1440), 'день', 'дня', 'дней'); };
 
-// The first tab: every game side by side.
-const ALL = 'all';
-const ms = v => num(v) >= 1000 ? (num(v) / 1000).toLocaleString('ru-RU', {maximumFractionDigits: 1}) + ' с' : Math.round(num(v)) + ' мс';
+let props = [], current = ALL, period = 'd7', lastAt = 0, lastError = '', staleAt = 0;
+const store = (k, v) => { try { if (v !== undefined) localStorage.setItem(k, v); return localStorage.getItem(k); } catch { return null; } };
 
-let props = [], current = null, period = 'today', lastRt = 0, lastError = '';
-
-// Games in config.js > titles order first; each keeps its colour everywhere.
 function orderProps(list) {
-  const T = window.GAME_PULSE.titles || [], order = T.map(t => t[0]), name = Object.fromEntries(T);
+  const T = CFG.titles || [], order = T.map(t => t[0]), name = Object.fromEntries(T);
   const rank = p => order.includes(p.id) ? order.indexOf(p.id) : order.length;
-  return list.map(p => Object.assign({}, p, {name: name[p.id] || p.name}))
-    .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  return list.map(p => Object.assign({}, p, {name: name[p.id] || p.name})).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
 const colorOf = id => `var(--c${props.findIndex(p => p.id === id) % 8 + 1})`;
-const swatch = id => `<i class="sw" style="background:${colorOf(id)}"></i>`;
+const nameOf = id => (props.find(p => p.id === id) || {}).name || id;
 
-function store(k, v) { try { if (v !== undefined) localStorage.setItem(k, v); return localStorage.getItem(k); } catch { return null; } }
+// ---------------------------------------------------------------- status
 
-// Every loader funnels failures through here: an expired Google session
-// shows the "sign in again" banner instead of a red status line.
 function fail(e) {
   if (e instanceof GA4.NeedLogin) { $('expired').hidden = false; lastError = ''; }
-  else lastError = e.message;
+  else { lastError = e.message; console.error(e); }
   setStatus();
 }
-
+function note(d) {
+  if (!d) return;
+  if (d._stale) staleAt = staleAt ? Math.min(staleAt, d._at) : d._at;
+  if (d._error && !d._stale) lastError = d._error;
+}
 function setStatus() {
-  const age = lastRt ? Math.round((Date.now() - lastRt) / 1000) : null;
-  const cls = lastError ? 'err' : (age !== null && age < 120 ? 'live-pulse' : 'stale');
-  const t = lastRt ? new Date(lastRt).toLocaleTimeString('ru-RU') : '–';
-  $('status').innerHTML = `<span class="dot ${cls}"></span>` +
-    (lastError ? 'ошибка: ' + esc(lastError) : `обновлено ${t} · live каждые 60 с, отчёты каждые 5 мин`);
+  const s = $('status'); s.hidden = false;
+  const t = lastAt ? new Date(lastAt).toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit'}) : '–';
+  s.innerHTML = lastError ? `<span class="dot err"></span>${esc(lastError.slice(0, 120))}`
+    : `<span class="dot ${staleAt ? 'stale' : 'pulse'}"></span>обновлено ${t}`;
+  const q = GA4.quotaLeft();
+  if (q !== null) {
+    const f = Math.max(0, Math.min(1, q / 14000));
+    $('quota').hidden = false;
+    $('quota').title = 'Сколько токенов GA4 осталось на этот час (у самой загруженной игры). Обычный отчёт стоит 1–2 токена.';
+    $('quota').innerHTML = `квота <span class="qbar"><i style="width:${f * 100}%;background:${f < .15 ? 'var(--bad)' : f < .4 ? 'var(--warn)' : 'var(--good)'}"></i></span>${fmt(q)}`;
+  }
+  const qb = $('quotaBanner');
+  qb.hidden = !(staleAt || /429|quota|Exhausted/i.test(lastError));
+  if (!qb.hidden) $('quotaText').textContent = staleAt
+    ? `GA4 временно не отвечает (лимит запросов) — показаны сохранённые данные от ${new Date(staleAt).toLocaleString('ru-RU', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}. Обновится само, когда лимит вернётся (меньше часа).`
+    : 'GA4: исчерпан часовой лимит запросов. Данные появятся, когда лимит вернётся (меньше часа).';
 }
 
-function renderTabs() {
-  $('tabs').innerHTML = `<button type="button" data-id="${ALL}" aria-pressed="${current === ALL}">Все игры</button>` + props.map(p =>
-    `<button type="button" data-id="${esc(p.id)}" aria-pressed="${p.id === current}" title="${esc(p.account)} · ${esc(p.id)}">${esc(p.name)}</button>`).join('');
+// ---------------------------------------------------------------- nav
+
+function renderTabs(rt) {
+  $('tabs').innerHTML = `<button type="button" data-id="${ALL}" aria-pressed="${current === ALL}">Все игры</button>` + props.map(p => {
+    const n = rt && rt[p.id] && rt[p.id].now ? num((rt[p.id].now[0] || {}).activeUsers) : null;
+    return `<button type="button" data-id="${esc(p.id)}" aria-pressed="${p.id === current}" title="${esc(p.account)} · ${esc(p.id)}"><i class="gd" style="background:${colorOf(p.id)}"></i>${esc(p.name)}${n ? ` <span class="live">${n}</span>` : ''}</button>`;
+  }).join('');
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => select(b.dataset.id));
 }
+let lastRtAll = null;
 
 function renderPeriods() {
-  $('periods').innerHTML = Object.entries(PERIODS).map(([k, p]) =>
-    `<button type="button" data-p="${k}" aria-pressed="${k === period}">${p.btn}</button>`).join('');
-  $('periods').querySelectorAll('button').forEach(b => b.onclick = () => setPeriod(b.dataset.p));
-  const P = PERIODS[period];
-  $('periodTitle').textContent = 'За период · ' + P.title;
-  $('reasonsTitle').textContent = 'Ошибки покупок ' + P.where;
-  $('lossesTitle').textContent = 'Причины проигрышей ' + P.where;
-  $('versionsTitle').textContent = 'Версии ' + P.where;
-  $('levelsTitle').textContent = 'Прохождение уровней ' + P.where;
-  $('countriesTitle').textContent = 'Страны ' + P.where;
-  $('ovCmpTitle').textContent = 'Игры рядом ' + P.where;
-  $('ovTableTitle').textContent = 'Сводка по играм ' + P.where;
-  if (current === ALL) $('periodTitle').textContent = 'За период · все игры вместе · ' + P.title;
-  $('hoursPanel').hidden = !(period === 'today' || period === 'yesterday');
-  $('hoursCur').textContent = P.cur;
-  $('hoursPrev').textContent = P.prev;
+  $('periods').innerHTML = Object.entries(PERIODS).map(([k, p]) => `<button type="button" data-p="${k}" aria-pressed="${k === period}">${p.btn}</button>`).join('');
+  $('periods').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.p !== period) { period = b.dataset.p; store('gp.period', period); renderPeriods(); loadReports(); } });
+  $('periodNote').textContent = 'Сравнение — с периодом ' + PERIODS[period].prev + '. Отчёты GA4 отстают от «сейчас» на 1–3 часа.';
 }
 
 function select(id) {
-  current = id; store('gp.property', id); renderTabs();
-  const all = id === ALL;
-  $('ovLive').hidden = !all; $('ovCharts').hidden = !all;
-  $('gameLive').hidden = all; $('charts').hidden = all;
-  $('liveGrid').hidden = all; $('playersPanel').hidden = all;
-  renderPeriods();
-  if (all) loadOverview();
-  else { loadRealtime(); loadReports(); }
+  current = id; store('gp.property', id); renderTabs(lastRtAll);
+  $('ovGrid').hidden = id !== ALL; $('gameGrid').hidden = id === ALL;
+  $('rtSide').innerHTML = ''; $('rtTotal').textContent = '–';
+  loadRealtime(); loadReports();
 }
 
-function setPeriod(p) {
-  if (!PERIODS[p] || p === period) return;
-  period = p; store('gp.period', p); renderPeriods(); loadReports();
-}
+// ---------------------------------------------------------------- tooltip
+
+const tip = $('tip');
+document.addEventListener('mouseover', e => {
+  const t = e.target.closest('[data-tip]');
+  if (!t) { tip.hidden = true; return; }
+  tip.innerHTML = t.dataset.tip; tip.hidden = false;
+});
+addEventListener('scroll', () => tip.hidden = true, {passive: true});
+document.addEventListener('mousemove', e => {
+  if (tip.hidden) return;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(innerWidth - w - 8, e.clientX + 14) + 'px';
+  tip.style.top = (e.clientY + h + 20 > innerHeight ? e.clientY - h - 12 : e.clientY + 16) + 'px';
+});
+const tipRows = (title, rows) => esc(title) && `<b>${esc(title)}</b>` + rows.map(([c, l, v]) => `<div class="tr"><span>${c ? `<i style="background:${c}"></i>` : ''}${esc(l)}</span><span>${esc(v)}</span></div>`).join('');
 
 // ---------------------------------------------------------------- charts
 
-function minutesChart(rows) {
-  const by = new Array(30).fill(0);
-  rows.forEach(r => { const m = num(r.minutesAgo); if (m < 30) by[m] = num(r.activeUsers); });
-  const W = 600, H = 90, max = Math.max(1, ...by), bw = W / 30;
-  let s = `<svg viewBox="0 0 ${W} ${H + 16}" role="img" aria-label="Активные пользователи по минутам">`;
-  for (let i = 0; i < 30; i++) {
-    const v = by[29 - i], h = v ? Math.max(2, v / max * H) : 1;
-    s += `<rect x="${i * bw + 1}" y="${H - h}" width="${bw - 2}" height="${h}" rx="1.5" fill="${v ? 'var(--accent)' : 'var(--line)'}"><title>${29 - i} мин назад: ${v}</title></rect>`;
-  }
-  s += `<text x="0" y="${H + 13}">−30 мин</text><text x="${W}" y="${H + 13}" text-anchor="end">сейчас</text>`;
-  s += `<text x="${W}" y="10" text-anchor="end">макс ${max}</text></svg>`;
+function niceMax(v) { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); const f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
+
+// Long periods are drawn by week (average per day in the week).
+function bucket(days) {
+  if (days.length <= 120) return days.map(d => [d]);
+  const out = [];
+  for (let i = days.length; i > 0; i -= 7) out.unshift(days.slice(Math.max(0, i - 7), i));
+  return out;
+}
+
+// x labels: a handful, evenly spaced
+function xLabels(n, at, label, H) {
+  const step = Math.max(1, Math.ceil(n / 8)); let s = '';
+  for (let i = n - 1; i >= 0; i -= step) s += `<text x="${at(i)}" y="${H}" text-anchor="middle">${label(i)}</text>`;
   return s;
 }
-
-function hoursChart(rows, curDay, prevDay, lastHour) {
-  const t = new Array(24).fill(null), y = new Array(24).fill(0);
-  rows.forEach(r => {
-    const d = r.dateHour.slice(0, 8), h = +r.dateHour.slice(8);
-    if (d === curDay) t[h] = num(r.activeUsers); else if (d === prevDay) y[h] = num(r.activeUsers);
-  });
-  for (let h = 0; h <= Math.min(23, lastHour); h++) if (t[h] === null) t[h] = 0;
-  const W = 900, H = 160, L = 30, B = 20, max = Math.max(1, ...y, ...t.map(v => v || 0));
-  const top = niceMax(max), x = h => L + h * (W - L - 6) / 23, yy = v => 6 + (H - 6) * (1 - v / top);
-  let s = `<svg viewBox="0 0 ${W} ${H + B}" role="img" aria-label="Активные по часам">`;
-  [0, .5, 1].forEach(f => {
-    const v = Math.round(top * f);
-    s += `<line x1="${L}" x2="${W}" y1="${yy(v)}" y2="${yy(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${yy(v) + 3}" text-anchor="end">${v}</text>`;
-  });
-  for (let h = 0; h < 24; h += 3) s += `<text x="${x(h)}" y="${H + 15}" text-anchor="middle">${String(h).padStart(2, '0')}:00</text>`;
-  const path = arr => arr.map((v, h) => v === null ? null : `${x(h)},${yy(v)}`).filter(Boolean).join(' ');
-  s += `<polyline points="${path(y)}" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 4"/>`;
-  const tp = path(t);
-  if (tp) {
-    const pts = t.map((v, h) => v === null ? null : [x(h), yy(v)]).filter(Boolean);
-    s += `<polygon points="${pts[0][0]},${yy(0)} ${tp} ${pts[pts.length - 1][0]},${yy(0)}" fill="var(--accent-soft)"/>`;
-    s += `<polyline points="${tp}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
-    const last = pts[pts.length - 1];
-    s += `<circle cx="${last[0]}" cy="${last[1]}" r="4" fill="var(--accent)"/>`;
-  }
-  return s + '</svg>';
+function yGrid(top, L, W, yy, f) {
+  return [0, .5, 1].map(k => { const v = top * k; return `<line x1="${L}" x2="${W}" y1="${yy(v)}" y2="${yy(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${yy(v) + 3.5}" text-anchor="end">${f(v)}</text>`; }).join('');
 }
 
-function daysChart(rows, dates, inPeriod) {
-  // GA4 skips days with no data; keep them on the axis as zero bars.
-  rows = dates.map(date => rows.find(r => r.date === date) || {date, activeUsers: 0, newUsers: 0});
-  const W = 900, H = 150, L = 30, B = 20, n = rows.length;
-  const top = niceMax(Math.max(1, ...rows.map(r => num(r.activeUsers))) * 1.15);
-  const bw = (W - L) / n, yy = v => 14 + (H - 14) * (1 - v / top);
-  const labelEvery = Math.ceil(n / 8);
-  let s = `<svg viewBox="0 0 ${W} ${H + B}" role="img" aria-label="Активные и новые по дням">`;
-  [0, .5, 1].forEach(f => {
-    const v = Math.round(top * f);
-    s += `<line x1="${L}" x2="${W}" y1="${yy(v)}" y2="${yy(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${yy(v) + 3}" text-anchor="end">${v}</text>`;
+// series: [{name, color, values, type: 'area'|'line'|'bar'|'dash'}]; values aligned to labels
+function lineChart(labels, series, opt = {}) {
+  const W = opt.w || 900, H = opt.h || 180, L = 40, T = 8, B = 22, n = labels.length;
+  if (!n) return '<div class="empty">Нет данных</div>';
+  const all = series.flatMap(s => s.values.filter(v => v != null));
+  const top = niceMax(Math.max(opt.minTop || 1, ...all) * 1.08), f = opt.fmt || (v => fmt(v, v < 10 && v % 1 ? 1 : 0));
+  const bw = (W - L - 4) / n, at = i => L + bw * (i + .5), yy = v => T + (H - T) * (1 - v / top);
+  let s = `<svg viewBox="0 0 ${W} ${H + B}" role="img">` + yGrid(top, L, W, yy, opt.axisFmt || f);
+  series.forEach(se => {
+    if (se.type === 'bar') {
+      const w = Math.max(1, bw * (opt.barW || .55));
+      se.values.forEach((v, i) => { if (v) { const h = Math.max(1, (H - yy(v)) - 0); s += `<rect x="${at(i) - w / 2}" y="${yy(v)}" width="${w}" height="${H - yy(v)}" rx="${Math.min(3, w / 2)}" fill="${se.color}" opacity=".85"/>`; } });
+    }
   });
-  rows.forEach((r, i) => {
-    const a = num(r.activeUsers), nu = Math.min(a, num(r.newUsers)), gap = n > 20 ? 1.5 : 3;
-    const x0 = L + i * bw + gap, w = bw - gap * 2, op = inPeriod.has(r.date) ? 1 : .3;
-    s += `<g opacity="${op}"><rect x="${x0}" y="${yy(a)}" width="${w}" height="${yy(0) - yy(a)}" rx="2" fill="var(--accent)" opacity=".85"><title>${r.date}: активные ${a}, новые ${nu}</title></rect>`;
-    s += `<rect x="${x0}" y="${yy(nu)}" width="${w}" height="${yy(0) - yy(nu)}" rx="2" fill="var(--good)"/>`;
-    if (a && n <= 20) s += `<text x="${x0 + w / 2}" y="${yy(a) - 4}" text-anchor="middle">${a}</text>`;
-    s += '</g>';
-    if ((n - 1 - i) % labelEvery === 0) s += `<text x="${x0 + w / 2}" y="${H + 15}" text-anchor="middle">${r.date.slice(6)}.${r.date.slice(4, 6)}</text>`;
+  series.forEach(se => {
+    if (se.type === 'bar') return;
+    const pts = se.values.map((v, i) => v == null ? null : [at(i), yy(v)]).filter(Boolean);
+    if (!pts.length) return;
+    const p = pts.map(q => q.join(',')).join(' ');
+    if (se.type === 'area') s += `<polygon points="${pts[0][0]},${H} ${p} ${pts[pts.length - 1][0]},${H}" fill="${se.color}" opacity=".12"/>`;
+    s += `<polyline points="${p}" fill="none" stroke="${se.type === 'dash' ? 'var(--muted)' : se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" ${se.type === 'dash' ? 'stroke-dasharray="4 5" opacity=".7"' : ''}/>`;
+    if (pts.length === 1 || se.dots) pts.forEach(q => s += `<circle cx="${q[0]}" cy="${q[1]}" r="3.5" fill="${se.color}" stroke="var(--panel)" stroke-width="2"/>`);
+  });
+  s += xLabels(n, at, i => opt.xLabel ? opt.xLabel(i) : labels[i], H + 16);
+  labels.forEach((lab, i) => {
+    const rows = series.map(se => [se.type === 'dash' ? 'var(--muted)' : se.color, se.name, se.values[i] == null ? '–' : f(se.values[i])]);
+    s += `<rect class="hit" x="${at(i) - bw / 2}" y="0" width="${bw}" height="${H}" data-tip="${esc(tipRows(opt.tipTitle ? opt.tipTitle(i) : lab, rows))}"/>`;
   });
   return s + '</svg>';
 }
 
-function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v))); return Math.ceil(v / p * 2) / 2 * p || 1; }
-
-// ---------------------------------------------------------------- tables
-
-// "USER_CANCELED" -> "USER_CANCELED · Отменил сам" when the value has a plain-words name in config.js > valueLabels
-function label(v, map) { const m = map && (window.GAME_PULSE.valueLabels || {})[map]; return m && m[v] ? `${v} · ${m[v]}` : v; }
-
-function table(rep, cols, opts = {}) {
-  if (!rep) return '<div class="empty">–</div>';
-  if (rep.error) return `<div class="err">${esc(rep.error)}</div>`;
-  const rows = rep.rows || [];
-  if (!rows.length) return `<div class="empty">${opts.empty || 'Пока ничего'}</div>`;
-  const barKey = opts.bar, max = barKey ? Math.max(1, ...rows.map(r => num(r[barKey]))) : 0;
-  let s = '<table><thead><tr>' + cols.map(c => `<th class="${c.n ? 'n' : ''}">${c.t}</th>`).join('') + (barKey ? '<th></th>' : '') + '</tr></thead><tbody>';
-  rows.forEach(r => {
-    s += '<tr>' + cols.map(c => `<td class="${c.n ? 'n' : ''} ${c.cls || ''}">${c.n ? fmt(r[c.k]) : esc(label(r[c.k] || '(not set)', c.map))}</td>`).join('');
-    if (barKey) s += `<td style="width:30%"><div class="bar"><span style="width:${num(r[barKey]) / max * 100}%"></span></div></td>`;
-    s += '</tr>';
+// stacked bars (per game), 2px gaps between segments
+function stackChart(labels, stacks, opt = {}) {
+  const W = 900, H = 200, L = 40, T = 8, B = 22, n = labels.length;
+  if (!n) return '<div class="empty">Нет данных</div>';
+  const totals = labels.map((_, i) => stacks.reduce((a, s) => a + (s.values[i] || 0), 0));
+  const top = niceMax(Math.max(1, ...totals) * 1.08), bw = (W - L - 4) / n, w = Math.max(1, bw * .7);
+  const at = i => L + bw * (i + .5), yy = v => T + (H - T) * (1 - v / top);
+  let s = `<svg viewBox="0 0 ${W} ${H + B}" role="img">` + yGrid(top, L, W, yy, v => fmt(v));
+  labels.forEach((lab, i) => {
+    let base = 0;
+    stacks.forEach(st => {
+      const v = st.values[i] || 0; if (!v) return;
+      const y1 = yy(base + v), y0 = yy(base), h = Math.max(.5, y0 - y1 - (base ? 2 : 0));
+      s += `<rect x="${at(i) - w / 2}" y="${y1}" width="${w}" height="${h}" rx="${Math.min(2, w / 3)}" fill="${st.color}"/>`;
+      base += v;
+    });
+    const rows = stacks.filter(st => st.values[i]).map(st => [st.color, st.name, fmt(st.values[i])]).concat([[null, 'всего', fmt(totals[i])]]);
+    s += `<rect class="hit" x="${at(i) - bw / 2}" y="0" width="${bw}" height="${H}" data-tip="${esc(tipRows(opt.tipTitle ? opt.tipTitle(i) : lab, rows))}"/>`;
   });
-  return s + '</tbody></table>';
+  return s + xLabels(n, at, i => labels[i], H + 16) + '</svg>';
 }
 
-function delta(t, y, badWhenUp) {
-  if (!y && !t) return '<span class="pill flat">0</span>';
-  if (!y) return `<span class="pill ${badWhenUp ? 'down' : 'up'}">new</span>`;
-  const d = Math.round((t - y) / y * 100);
-  const cls = d === 0 ? 'flat' : ((d > 0) !== !!badWhenUp ? 'up' : 'down');
-  return `<span class="pill ${cls}">${d > 0 ? '+' : ''}${d}%</span>`;
+function hbars(rows, opt = {}) {
+  // rows: [label, value, extra text]
+  if (!rows.length) return `<div class="empty">${opt.empty || 'Нет данных'}</div>`;
+  const max = Math.max(1, ...rows.map(r => r[1]));
+  return `<div class="hbars">` + rows.map(([lab, v, extra]) =>
+    `<div class="hrow"><span class="lab" title="${esc(lab)}">${esc(lab)}</span><span class="track"><span class="fill" style="width:${v / max * 100}%"></span></span><span class="v">${fmt(v)}${extra ? `<small>${esc(extra)}</small>` : ''}</span></div>`).join('') + '</div>';
+}
+
+function delta(cur, prev, bad) {
+  if (!prev || cur == null) return '';
+  const d = (cur - prev) / prev * 100;
+  if (!isFinite(d)) return '';
+  const r = Math.round(d), cls = Math.abs(r) < 2 ? 'flat' : (r > 0) !== !!bad ? 'up' : 'down';
+  return `<span class="pill ${cls}" title="было ${fmt1(prev)}">${r > 0 ? '+' : ''}${r}%</span>`;
+}
+const icons = {play: '👤', time: '⏱', ads: '📺', money: '💳', review: '★', leave: '🗑', new: '✦'};
+function tile(k, icon, label, val, unit, sub) {
+  return `<div class="tile k-${k}"><div class="lab"><span class="icon">${icon}</span>${esc(label)}</div><div class="val">${val}${unit ? `<small>${esc(unit)}</small>` : ''}</div><div class="sub">${sub || ''}</div></div>`;
+}
+
+// ---------------------------------------------------------------- numbers
+
+// Everything one game's base reports tell, for the period ('cur') and the one before ('prev').
+function stats(d, D) {
+  const tot = {cur: {}, prev: {}}, ev = {cur: {}, prev: {}};
+  (Array.isArray(d.totals) ? d.totals : []).forEach(r => tot[r.dateRange || 'cur'] = r);
+  (Array.isArray(d.events) ? d.events : []).forEach(r => (ev[r.dateRange || 'cur'] || {})[r.eventName] = {n: num(r.eventCount), u: num(r.totalUsers)});
+  const byDay = Object.fromEntries((Array.isArray(d.days) ? d.days : []).map(r => [r.date, r]));
+  const one = (k, days) => {
+    const e = ev[k], t = tot[k], n = x => (e[x] || {}).n || 0, u = x => (e[x] || {}).u || 0;
+    const sum = f => days.reduce((a, x) => a + num((byDay[x] || {})[f]), 0);
+    const playerDays = sum('activeUsers'), eng = sum('userEngagementDuration');
+    const ads = Object.keys(G.ads).reduce((a, x) => a + n(x), 0);
+    const own = G.bought.reduce((a, x) => a + n(x), 0), auto = n(G.autoBought);
+    return {
+      dau: days.length ? playerDays / days.length : 0, playerDays,
+      users: num(t.activeUsers), newUsers: num(t.newUsers), sessions: num(t.sessions), revenue: num(t.totalRevenue),
+      time: playerDays ? eng / playerDays : 0, sessionLen: num(t.sessions) ? num(t.userEngagementDuration) / num(t.sessions) : 0,
+      ads, adsPer: playerDays ? ads / playerDays : 0,
+      bought: Math.max(own, auto), buyers: Math.max(...G.bought.map(u), u(G.autoBought), 0),
+      taps: G.buyTap.reduce((a, x) => a + n(x), 0), tapUsers: Math.max(0, ...G.buyTap.map(u)),
+      ask: n(G.reviewAsk), askU: u(G.reviewAsk), flow: n(G.reviewFlow), flowU: u(G.reviewFlow),
+      installs: n(G.install) || num(t.newUsers), removed: u(G.remove) || n(G.remove),
+      quits: G.quit.reduce((a, x) => a + n(x), 0), crashes: G.crash.reduce((a, x) => a + n(x), 0), ev: e,
+    };
+  };
+  return {cur: one('cur', D.cur_days), prev: one('prev', D.prev_days)};
 }
 
 // ---------------------------------------------------------------- loaders
 
-async function loadRealtime() {
-  if (!current) return;
-  if (current === ALL) return loadOverview();
-  const id = current;
-  Journey.live([id]);
+async function loadRealtime(force) {
+  if (!GA4.signedIn()) return;
   try {
-    const d = await GA4.realtime(id);
-    if (id !== current) return;
-    lastError = ''; lastRt = Date.now();
-    $('expired').hidden = true;
-    const total = d.rt_total.error ? null : num((d.rt_total.rows[0] || {}).activeUsers);
-    $('rtTotal').firstChild.nodeValue = total === null ? '!' : String(total);
-    $('rtMinutes').innerHTML = d.rt_minutes.error ? `<div class="err">${esc(d.rt_minutes.error)}</div>` : minutesChart(d.rt_minutes.rows);
-    $('rtEvents').innerHTML = table(d.rt_events, [{t: 'Событие', k: 'eventName'}, {t: 'Кол-во', k: 'eventCount', n: 1}], {bar: 'eventCount', empty: 'За 30 минут событий нет'});
-    $('rtCountries').innerHTML = table(d.rt_countries, [{t: 'Страна', k: 'country'}, {t: 'Активные', k: 'activeUsers', n: 1}], {bar: 'activeUsers', empty: 'Сейчас никого нет'});
-    setStatus();
-  } catch (e) { fail(e); }
-}
-
-async function loadReports() {
-  if (!current) return;
-  if (current === ALL) return loadOverview();
-  const id = current, p = period;
-  document.body.classList.add('loading');
-  Journey.period(id, p);
-  Retention.game(id);
-  try {
-    const d = await GA4.reports(id, p);
-    if (id !== current || p !== period) return;
-    renderReports(d);
-  } catch (e) { fail(e); }
-  finally { if (id === current && p === period) document.body.classList.remove('loading'); }
-}
-
-// Splits a two-range report (dateRange = cur / prev) into {cur: [...], prev: [...]}.
-function byRange(rep) {
-  const out = {cur: [], prev: []};
-  ((rep && rep.rows) || []).forEach(r => (out[r.dateRange] || (out[r.dateRange] = [])).push(r));
-  return out;
-}
-
-function renderReports(d) {
-  const P = PERIODS[d.period] || PERIODS.today;
-  const tot = byRange(d.totals), T = tot.cur[0] || {}, Y = tot.prev[0] || {};
-
-  const evR = byRange(d.events), ev = {};
-  evR.cur.forEach(r => { (ev[r.eventName] ||= {}).t = r; });
-  evR.prev.forEach(r => { (ev[r.eventName] ||= {}).y = r; });
-  const evc = (name, w) => num(((ev[name] || {})[w] || {}).eventCount);
-  const purch = w => evc('purchase', w) + evc('in_app_purchase', w) + evc('remove_ads_bought', w) + evc('iap_bought', w);
-  const perUser = r => num(r.activeUsers) ? num(r.userEngagementDuration) / num(r.activeUsers) : 0;
-
-  const tiles = [
-    ['Активные', num(T.activeUsers), num(Y.activeUsers), fmt],
-    ['Новые', num(T.newUsers), num(Y.newUsers), fmt],
-    ['Сессии', num(T.sessions), num(Y.sessions), fmt],
-    ['Время на игрока', perUser(T), perUser(Y), dur],
-    ['Удаления', evc('app_remove', 't'), evc('app_remove', 'y'), fmt, true],
-    ['Покупки', purch('t'), purch('y'), fmt],
-    ['Ошибки покупок', evc('purchase_failed', 't'), evc('purchase_failed', 'y'), fmt, true],
-    ['Выручка', num(T.totalRevenue), num(Y.totalRevenue), fmt],
-  ];
-  // the first four always; money and removals only when there was something in either period
-  $('tiles').innerHTML = d.totals.error ? `<div class="err">${esc(d.totals.error)}</div>` : tiles.filter((t, i) => i < 4 || t[1] || t[2]).map(([label, t, y, f, bad]) =>
-    `<div class="tile"><span class="label">${label}</span><span class="val">${f(t)}</span>` +
-    `<span class="sub">${delta(t, y, bad)}${P.prev} ${f(y)}</span></div>`).join('');
-
-  if (d.hours) {
-    // A finished day (yesterday) gets all 24 hours; today stops at the current hour.
-    const lastHour = d.period === 'today' ? d.hour : 23;
-    $('hours').innerHTML = d.hours.error ? `<div class="err">${esc(d.hours.error)}</div>` : hoursChart(d.hours.rows || [], d.cur_day, d.prev_day, lastHour);
-  }
-  $('daysTitle').textContent = 'По дням, ' + d.chart_days.length + ' дней';
-  $('daysHint').textContent = d.period === 'month' ? '' : 'яркие столбцы: выбранный период';
-  $('days').innerHTML = d.days.error ? `<div class="err">${esc(d.days.error)}</div>` : daysChart(d.days.rows || [], d.chart_days, new Set(d.period_days));
-
-  if (d.events.error) $('events').innerHTML = `<div class="err">${esc(d.events.error)}</div>`;
-  else {
-    // All of the game's own events, busiest first; GA4's automatic ones hidden.
-    const C = window.GAME_PULSE, hidden = new Set(C.hiddenEvents || []), about = C.events || {};
-    const names = Object.keys(ev).filter(n => !hidden.has(n)).sort((a, b) => evc(b, 't') - evc(a, 't') || evc(b, 'y') - evc(a, 'y'));
-    const cap = s => s[0].toUpperCase() + s.slice(1);
-    const label = n => about[n] ? `${esc(about[n])}<small>${esc(n)}</small>` : esc(n);
-    $('events').innerHTML = names.length ? `<table><thead><tr><th>Событие</th><th class="n">${cap(P.cur)}</th><th class="n">Игроков</th><th class="n" title="${P.prev}">${P.col}</th><th></th></tr></thead><tbody>` +
-      names.map(n => `<tr><td class="ev">${label(n)}</td><td class="n">${fmt(evc(n, 't'))}</td><td class="n">${fmt(((ev[n].t) || {}).totalUsers)}</td><td class="n">${fmt(evc(n, 'y'))}</td><td class="n">${delta(evc(n, 't'), evc(n, 'y'), BAD_EVENTS.has(n))}</td></tr>`).join('') +
-      '</tbody></table>' : '<div class="empty">Событий нет</div>';
-  }
-  // One GA4 report, split by event: a lost level is normal gameplay, not an
-  // error, so it gets its own panel instead of sitting under "errors".
-  const reasonCols = [];
-  if (!d.fail_reasons.reduced) reasonCols.push({t: 'Причина', k: 'customEvent:reason', cls: 'reason'});
-  else reasonCols.push({t: 'Событие', k: 'eventName'});
-  reasonCols.push({t: 'Раз', k: 'eventCount', n: 1}, {t: 'Игроков', k: 'totalUsers', n: 1});
-  const byEvent = name => d.fail_reasons.rows
-    ? Object.assign({}, d.fail_reasons, {rows: d.fail_reasons.rows.filter(r => r.eventName === name)})
-    : d.fail_reasons;
-  const game = (window.GAME_PULSE.games || {})[current];
-  // These two only make sense for games that send purchase_failed / level_failed with a reason.
-  const panel = (el, rep, empty) => {
-    $(el + 'Panel').hidden = !rep.error && !(rep.rows || []).length;
-    $(el).innerHTML = table(rep, reasonCols, {empty});
-  };
-  panel('reasons', byEvent('purchase_failed'), 'Ошибок нет');
-  panel('losses', byEvent(game && game.lose === 'level_fail' ? 'level_fail' : 'level_failed'), 'Проигрышей нет');
-  renderLevels(d, game);
-  $('versions').innerHTML = table(d.versions, [{t: 'Версия', k: 'appVersion'}, {t: 'Активные', k: 'activeUsers', n: 1}, {t: 'Новые', k: 'newUsers', n: 1}], {bar: 'activeUsers'});
-  $('countries').innerHTML = table(d.countries, [{t: 'Страна', k: 'country'}, {t: 'Активные', k: 'activeUsers', n: 1}, {t: 'Новые', k: 'newUsers', n: 1}], {bar: 'activeUsers'});
-}
-
-// ---------------------------------------------------------------- levels
-
-const CD = name => 'customEvent:' + name;
-// a breakdown's GA4 dimension: an event param, or a user property with scope: 'user'
-const BD = b => b.scope === 'user' ? 'customUser:' + b.dim : CD(b.dim);
-const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
-
-// Folds the funnel report into one row per level. Events sent before the
-// level param was registered come back as "(not set)" and are only counted.
-function levelStats(d, game) {
-  const by = new Map(), get = L => by.get(L) || by.set(L, {L, starts: 0, startU: 0, wins: 0, winU: 0, loses: 0, loseU: 0, cols: {}, avgs: []}).get(L);
-  let unset = 0;
-  (d.lv_funnel.rows || []).forEach(r => {
-    const L = r[CD(game.level)], n = num(r.eventCount), u = num(r.totalUsers), ev = r.eventName;
-    if (!L || L === '(not set)') { unset += n; return; }
-    const s = get(L);
-    if (ev === game.start) { s.starts += n; s.startU += u; }
-    if (game.outcome && ev === game.win) {
-      if (r[CD(game.outcome)] === '1') { s.wins += n; s.winU += u; } else { s.loses += n; s.loseU += u; }
+    const rt = await GA4.realtimeAll(props.map(p => p.id), force);
+    lastRtAll = rt; renderTabs(rt);
+    if (current === ALL) {
+      const list = props.map(p => [p, rt[p.id] && rt[p.id].now ? num((rt[p.id].now[0] || {}).activeUsers) : null]);
+      $('rtTotal').textContent = fmt(list.reduce((a, [, n]) => a + (n || 0), 0));
+      $('rtCap').textContent = 'играют сейчас во всех играх (последние 30 минут)';
+      $('rtSide').innerHTML = `<div class="livechips">` + list.sort((a, b) => (b[1] || 0) - (a[1] || 0)).map(([p, n]) =>
+        `<button type="button" class="chip ${n ? '' : 'zero'}" data-id="${esc(p.id)}"><i class="tabs gd" style="width:9px;height:9px;border-radius:50%;background:${colorOf(p.id)}"></i>${esc(p.name)} <b>${n == null ? '–' : n}</b></button>`).join('') + '</div>';
+      $('rtSide').querySelectorAll('.chip').forEach(b => b.onclick = () => select(b.dataset.id));
     } else {
-      if (ev === game.win) { s.wins += n; s.winU += u; }
-      if (ev === game.lose) { s.loses += n; s.loseU += u; }
+      const d = await GA4.realtime(current, true, force);
+      $('rtTotal').textContent = d.now && d.now[0] ? fmt(d.now[0].activeUsers) : (d.now ? '0' : '–');
+      $('rtCap').textContent = nameOf(current) + ': играют сейчас (последние 30 минут)';
+      const by = new Array(30).fill(0);
+      (Array.isArray(d.minutes) ? d.minutes : []).forEach(r => { const m = num(r.minutesAgo); if (m < 30) by[m] = num(r.activeUsers); });
+      const labels = by.map((_, i) => 29 - i);
+      $('rtSide').innerHTML = `<div class="legend">по минутам: слева 30 минут назад, справа сейчас</div>` +
+        lineChart(labels.map(String), [{name: 'игроков', color: 'var(--k-play)', values: labels.map(m => by[m]), type: 'bar'}],
+          {h: 90, barW: .7, minTop: 3.5, axisFmt: v => fmt(v), tipTitle: i => labels[i] ? labels[i] + ' мин назад' : 'сейчас', xLabel: i => labels[i] ? '−' + labels[i] : 'сейчас'});
     }
-    (game.cols || []).forEach(c => { if (ev === c.event) s.cols[c.event] = (s.cols[c.event] || 0) + n; });
-  });
-  (game.avgs || []).forEach((a, i) => {
-    const rep = d['lv_avg' + i];
-    ((rep && rep.rows) || []).forEach(r => {
-      const L = r[CD(game.level)];
-      if (!L || L === '(not set)' || !by.has(L)) return;
-      const n = num(r.eventCount), v = num(r[CD(a.metric)]);
-      by.get(L).avgs[i] = n && v ? v / n : null;
-    });
-  });
-  const list = [...by.values()];
-  if (game.ordered) list.sort((a, b) => num(a.L) - num(b.L));
-  else list.sort((a, b) => b.startU - a.startU || b.starts - a.starts);
-  return {list, unset};
+    lastAt = Date.now();
+  } catch (e) { fail(e); }
+  setStatus();
 }
 
-// The level where the most players stop: the share of players who started
-// level L but never started L+1. The last level is left out - players
-// still on their way there aren't gone.
-function biggestDrop(list) {
-  let best = null;
-  for (let i = 0; i + 1 < list.length; i++) {
-    const a = list[i], b = list[i + 1];
-    if (num(b.L) !== num(a.L) + 1 || a.startU < 3) continue;
-    const drop = 1 - b.startU / a.startU;
-    if (drop > 0 && (!best || drop > best.drop)) best = {L: a.L, from: a.startU, to: b.startU, drop};
-  }
-  return best;
-}
-
-function hardestLevel(list) {
-  let best = null;
-  list.forEach(s => {
-    if (s.startU < 3) return;
-    const rate = Math.min(1, s.winU / s.startU);
-    if (!best || rate < best.rate) best = {L: s.L, rate, starts: s.starts, startU: s.startU};
-  });
-  return best;
-}
-
-function levelsChart(list, drop, names) {
-  const W = 900, H = 150, L = 34, B = 20, n = list.length;
-  const top = niceMax(Math.max(1, ...list.map(s => s.startU)) * 1.15);
-  const bw = (W - L) / n, yy = v => 14 + (H - 14) * (1 - v / top);
-  const labelEvery = Math.ceil(n / 20), gap = n > 30 ? 1 : 2;
-  let s = `<svg viewBox="0 0 ${W} ${H + B}" role="img" aria-label="Игроки по уровням: начали и прошли">`;
-  [0, .5, 1].forEach(f => {
-    const v = Math.round(top * f);
-    s += `<line x1="${L}" x2="${W}" y1="${yy(v)}" y2="${yy(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${yy(v) + 3}" text-anchor="end">${v}</text>`;
-  });
-  list.forEach((st, i) => {
-    const x0 = L + i * bw + gap, w = Math.max(1, bw - gap * 2), won = Math.min(st.startU, st.winU);
-    s += `<g><title>${esc(names(st.L))}: начали ${st.startU}, прошли ${won} (${pct(won, st.startU)}%), попыток ${st.starts}</title>`;
-    s += `<rect x="${x0}" y="${yy(st.startU)}" width="${w}" height="${yy(0) - yy(st.startU)}" rx="2" fill="var(--accent)" opacity=".85"/>`;
-    s += `<rect x="${x0}" y="${yy(won)}" width="${w}" height="${yy(0) - yy(won)}" rx="2" fill="var(--good)"/>`;
-    s += `<rect x="${x0 - gap}" y="0" width="${bw}" height="${H}" fill="transparent"/></g>`;
-    if (drop && st.L === drop.L) {
-      const cx = x0 + w / 2, ty = yy(st.startU) - 6;
-      s += `<path d="M${cx - 5} ${ty - 8} L${cx + 5} ${ty - 8} L${cx} ${ty} Z" fill="var(--bad)"/>`;
-      s += `<text x="${cx}" y="${ty - 12}" text-anchor="middle" style="fill:var(--fg)">−${Math.round(drop.drop * 100)}%</text>`;
-    }
-    if (i % labelEvery === 0 || i === n - 1) s += `<text x="${x0 + w / 2}" y="${H + 15}" text-anchor="middle">${esc(String(names(st.L)).slice(0, 14))}</text>`;
-  });
-  return s + '</svg>';
-}
-
-function renderLevels(d, game) {
-  $('levelsPanel').hidden = !game;
-  $('breakdowns').innerHTML = '';
-  if (!game) return;
-  const C = window.GAME_PULSE;
-  if (d.lv_funnel.error) {
-    $('levelsInsights').innerHTML = ''; $('levelsChart').innerHTML = ''; $('levelsNote').textContent = '';
-    $('levelsTable').innerHTML = `<div class="err">${esc(d.lv_funnel.error)}</div>`;
-    return;
-  }
-  const {list, unset} = levelStats(d, game);
-  const winLabel = game.winLabel || 'Прошли';
-  const base = list.length ? Math.max(...list.map(s => s.startU)) : 0;
-
-  // Headline cards: where players leave, which level stops them, how many there are.
-  const cards = [];
-  const totalStartU = game.ordered && list.length ? list[0].startU : base;
-  cards.push(['', fmt(totalStartU), game.ordered ? `игроков начали уровень ${esc(list[0] ? list[0].L : '–')}` : 'игроков в самом популярном уровне']);
-  if (game.ordered) {
-    const drop = biggestDrop(list);
-    if (drop) cards.push(['bad', `после ур. ${esc(drop.L)}: −${Math.round(drop.drop * 100)}%`, `сильнее всего уходят: из ${drop.from} игроков дальше пошли ${drop.to}`]);
-    const far = list.length ? list[list.length - 1].L : null;
-    if (far) cards.push(['', 'ур. ' + esc(far), 'самый дальний уровень за период']);
-  }
-  const hard = hardestLevel(list);
-  if (hard && game.win) cards.push(['warn', `${game.levelLabels ? esc(nameOf(hard.L, game.levelLabels)) : 'ур. ' + esc(hard.L)}: ${Math.round(hard.rate * 100)}%`, `самый трудный: столько игроков его прошли, ${fmt(hard.starts / hard.startU)} попыток на игрока`]);
-  $('levelsInsights').innerHTML = list.length ? cards.map(([cls, b, t]) => `<div class="insight ${cls}"><b>${b}</b><span>${t}</span></div>`).join('') : '';
-
-  const drop = game.ordered ? biggestDrop(list) : null;
-  $('levelsLegend').hidden = !list.length;
-  $('levelsChart').innerHTML = list.length > 1 ? levelsChart(list, drop, L => nameOf(L, game.levelLabels)) : '';
-
-  if (!list.length) {
-    $('levelsTable').innerHTML = `<div class="empty">Данных по уровням ещё нет. Параметры зарегистрированы ${esc(C.levelsSince)} — GA4 показывает их только для событий после этой даты, первые цифры появятся через сутки-двое.</div>`;
-  } else {
-    const cols = ['<th>Уровень</th>', '<th class="n">Начали</th>', '<th class="n" title="запусков уровня">Попыток</th>'];
-    if (game.win) cols.push(`<th class="n">${winLabel}</th>`, `<th class="n" title="${winLabel.toLowerCase()} / начали, игроков">%</th>`);
-    if (game.lose) cols.push('<th class="n">Проигрыши</th>');
-    // columns with nothing in them for this period are left out
-    const xcols = (game.cols || []).filter(c => list.some(st => st.cols[c.event]));
-    const xavgs = (game.avgs || []).map((a, i) => Object.assign({i}, a)).filter(a => list.some(st => st.avgs[a.i] != null));
-    xcols.forEach(c => cols.push(`<th class="n">${esc(c.t)}</th>`));
-    xavgs.forEach(a => cols.push(`<th class="n">${esc(a.t)}</th>`));
-    cols.push(`<th>${game.ordered ? 'Дошли' : 'Игроков'}</th>`);
-    let s = '<table><thead><tr>' + cols.join('') + '</tr></thead><tbody>';
-    list.forEach(st => {
-      const won = Math.min(st.startU, st.winU), reach = base ? st.startU / base : 0;
-      s += `<tr class="${drop && st.L === drop.L ? 'hot' : ''}"><td class="lvl" title="${esc(st.L)}">${esc(nameOf(st.L, game.levelLabels))}</td><td class="n">${fmt(st.startU)}</td><td class="n">${fmt(st.starts)}</td>`;
-      if (game.win) s += `<td class="n">${fmt(won)}</td><td class="n">${st.startU ? pct(won, st.startU) + '%' : '–'}</td>`;
-      if (game.lose) s += `<td class="n">${fmt(st.loses)}</td>`;
-      xcols.forEach(c => s += `<td class="n">${fmt(st.cols[c.event] || 0)}</td>`);
-      xavgs.forEach(a => { const v = st.avgs[a.i]; s += `<td class="n">${v == null ? '–' : a.fmt === 'dur' ? dur(v) : a.fmt === 'ms' ? ms(v) : fmt(v)}</td>`; });
-      s += `<td style="width:18%"><div class="bar" title="${Math.round(reach * 100)}%"><span style="width:${reach * 100}%"></span></div></td></tr>`;
-    });
-    $('levelsTable').innerHTML = s + '</tbody></table>';
-  }
-  const notes = [];
-  if (list.length && base < 30) notes.push(`Мало данных (${base} игроков): один игрок — это ${Math.round(100 / Math.max(1, base))}%, выводы пока предварительные.`);
-  if (game.ordered) notes.push('«Дошли» — доля от самого массового уровня. Последние уровни естественно ниже: часть игроков просто ещё до них не добралась.');
-  if (unset) notes.push(`${fmt(unset)} событий без номера уровня — отправлены до регистрации параметров (${C.levelsSince}).`);
-  $('levelsNote').textContent = notes.join(' ');
-
-  // A param not yet registered in GA4 > Custom definitions: listed in one line, not a raw API error.
-  const unregistered = rep => rep && rep.error && /is not a valid (dimension|metric)/.test(rep.error);
-  // Breakdowns, sorted into topics. Empty and not-yet-registered ones don't get
-  // a block each - they are listed in one line at the bottom of their topic.
-  const groups = BR_GROUPS.map(g => ({g, full: [], empty: [], unreg: [], items: []}));
-  (game.breakdowns || []).forEach((b, i) => {
-    const rep = d['lv_br' + i], vs = b.vs ? d['lv_br' + i + 'v'] : null, slot = groups[groupOf(b)];
-    if (unregistered(rep) || unregistered(vs)) return slot.unreg.push(b);
-    if (rep && rep.error) return slot.full.push(subHead(b) + `<div class="err">${esc(rep.error)}</div></div>`);
-    const data = fold(rep, b), other = vs ? fold(vs, b) : null;
-    if (!data.rows.length && !(other && other.rows.length)) return slot.empty.push(b);
-    slot.items.push({b, data});
-    slot.full.push(breakdownView(b, data, other));
-  });
-  // the store topic is one table: rows = store, columns = events
-  const st = groups.find(x => x.g.k === 'store');
-  if (st && st.items.length > 1) st.full = [storeMatrix(st.items)];
-  const open = k => store('gp.grp.' + k) !== '0';
-  $('breakdowns').innerHTML = groups.filter(x => x.full.length + x.empty.length + x.unreg.length).map(({g, full, empty, unreg}) => {
-    const more = [];
-    if (empty.length) more.push('Пусто за период: ' + empty.map(b => esc(shortT(b))).join(', ') + '.');
-    if (unreg.length) more.push('Параметр ещё не зарегистрирован в GA4 (Admin → Custom definitions): ' + unreg.map(b => `${esc(shortT(b))} (<code>${esc(b.dim)}</code>)`).join(', ') + '.');
-    return `<div class="panel wide"><details class="group" data-k="${g.k}"${full.length && open(g.k) ? ' open' : ''}>` +
-      `<summary><h2>${esc(g.t)}</h2><span class="note">${esc(g.hint)}${full.length ? '' : ' · нет данных за период'}</span></summary>` +
-      (full.length ? `<div class="subgrid">${full.join('')}</div>` : '') +
-      (more.length ? `<p class="note more">${more.join(' ')}</p>` : '') + '</details></div>';
-  }).join('');
-  $('breakdowns').querySelectorAll('details.group').forEach(el => el.ontoggle = () => store('gp.grp.' + el.dataset.k, el.open ? '1' : '0'));
-}
-
-// Topics for breakdowns: picked by event name, or by `group: '<k>'` in config.js.
-const BR_GROUPS = [
-  {k: 'anomaly', t: 'Аномалии', hint: 'какие замечают, какие пропускают, где ложные тревоги', re: /^(anomaly_|false_alarm|kid_|camera_|chat_)/},
-  {k: 'run', t: 'Забеги и уровни', hint: 'где проигрывают, где бросают, чем кончается игра', re: /^(level_|run_|night_|game_over|post_score|perk_|chest_|mission_|daily_)/},
-  {k: 'money', t: 'Покупки', hint: 'откуда жмут «купить», чем кончается окно оплаты, что купили', re: /^(remove_ads|iap_|purchase|begin_checkout|full_show|item_bought|upgrade_bought)/},
-  {k: 'ads', t: 'Реклама', hint: 'где показывается и почему не показалась', re: /^(ad_|gift_ad)/},
-  {k: 'mp', t: 'Игра вместе', hint: 'мультиплеер: состав матчей, роли, итоги', re: /^mp_/},
-  {k: 'store', t: 'По магазинам', hint: 'Google Play против AppGallery', re: null},
-  {k: 'other', t: 'Остальное', hint: 'бустеры, подарки, напоминания, шеринг', re: /./},
-];
-function groupOf(b) {
-  const byKey = BR_GROUPS.findIndex(g => g.k === b.group);
-  if (byKey >= 0) return byKey;
-  if (b.scope === 'user' && b.dim === 'store') return BR_GROUPS.findIndex(g => g.k === 'store');
-  return BR_GROUPS.findIndex(g => g.re && g.re.test(b.event));
-}
-
-// "Вместе: роли" -> "Роли": the topic heading already says it
-const shortT = b => b.t.replace(/^Вместе:\s*(.)/, (m, c) => c.toUpperCase());
-const isUnset = v => v == null || v === '' || v === '(not set)';
-// Plain-words name of a value (config.js > valueLabels), the raw code otherwise.
-function nameOf(v, map) {
-  const m = map && (window.GAME_PULSE.valueLabels || {})[map];
-  return m && m[v] != null ? m[v] : v;
-}
-
-// Report rows -> [{v, n (events), u (players)}], biggest first. An event
-// without the param (sent by a version that didn't have it yet) is ignored.
-function fold(rep, b) {
-  const k = BD(b), by = new Map();
-  ((rep && rep.rows) || []).forEach(r => {
-    if (isUnset(r[k])) return;
-    const x = by.get(r[k]) || by.set(r[k], {v: r[k], n: 0, u: 0}).get(r[k]);
-    x.n += num(r.eventCount); x.u += num(r.totalUsers);
-  });
-  return {rows: [...by.values()].sort((a, b) => b.n - a.n)};
-}
-
-function subHead(b) {
-  const about = (window.GAME_PULSE.events || {})[b.event];
-  return `<div class="sub"><h3>${esc(shortT(b))}</h3><p class="hint" title="${esc(b.event)}${b.vs ? ' / ' + esc(b.vs) : ''} · ${esc(b.dim)}">${esc(b.hint || about || b.event)}</p>`;
-}
-function plural(n, one, few, many) { n = Math.abs(Math.round(n)) % 100; const d = n % 10; return n > 10 && n < 20 ? many : d === 1 ? one : d > 1 && d < 5 ? few : many; }
-const players = u => `${fmt(u)} ${plural(u, 'игрок', 'игрока', 'игроков')}`;
-const pc = (a, b) => b ? Math.round(a / b * 100) + '%' : '–';
-
-// Picks how to draw a breakdown: numbers in order -> histogram; 2-3 answers ->
-// one split bar; otherwise a ranked list of bars. `view` in config.js overrides.
-function breakdownView(b, data, other) {
-  if (other) return subHead(b) + vsView(b, data, other) + '</div>';
-  const rows = data.rows, numeric = rows.length >= 3 && rows.every(r => /^-?\d+$/.test(r.v));
-  const view = b.view || (numeric ? 'hist' : rows.length <= 3 ? 'split' : 'bars');
-  return subHead(b) + (view === 'hist' ? histView(b, rows) : view === 'split' ? splitView(b, rows) : barsView(b, rows)) + '</div>';
-}
-
-// Ranked bars: name, bar, share of all times; times · players on the right.
-function barsView(b, rows, cap = 8) {
-  const total = rows.reduce((s, r) => s + r.n, 0) || 1, max = rows[0] ? rows[0].n : 1;
-  const row = r => `<div class="hrow" title="${esc(r.v)}: ${fmt(r.n)} раз, ${players(r.u)}"><span class="lab">${esc(nameOf(r.v, b.labels))}</span>` +
-    `<span class="track"><span class="fill" style="width:${r.n / max * 100}%"></span></span>` +
-    `<span class="pct">${pc(r.n, total)}</span><span class="cnt">${fmt(r.n)} · ${fmt(r.u)} игр.</span></div>`;
-  let s = '<div class="hbars">' + rows.slice(0, cap).map(row).join('');
-  if (rows.length > cap) s += `<details class="more"><summary>ещё ${rows.length - cap}</summary>${rows.slice(cap).map(row).join('')}</details>`;
-  return s + '</div><p class="foot">процент — доля от всех раз; справа: раз · игроков</p>';
-}
-
-// One bar split into answers: for yes/no-like params.
-function splitView(b, rows) {
-  const total = rows.reduce((s, r) => s + r.n, 0) || 1, col = i => `var(--c${i % 8 + 1})`;
-  return `<div class="split">${rows.map((r, i) => `<span style="flex:${r.n};background:${col(i)}" title="${esc(nameOf(r.v, b.labels))}: ${pc(r.n, total)}"></span>`).join('')}</div>` +
-    '<div class="splitleg">' + rows.map((r, i) => `<div title="${esc(r.v)}"><i class="sw" style="background:${col(i)}"></i><span class="lab">${esc(nameOf(r.v, b.labels))}</span>` +
-      `<b>${pc(r.n, total)}</b><span class="cnt">${fmt(r.n)} раз · ${players(r.u)}</span></div>`).join('') + '</div>';
-}
-
-// Numeric values (floor, hour, people) in their own order, gaps kept as zero.
-function histView(b, rows) {
-  const by = new Map(rows.map(r => [+r.v, r])), keys = rows.map(r => +r.v).sort((a, b) => a - b);
-  const lo = keys[0], hi = keys[keys.length - 1];
-  const xs = hi - lo <= 40 ? Array.from({length: hi - lo + 1}, (_, i) => lo + i) : keys;
-  const W = 320, H = 96, B = 16, n = xs.length, bw = W / n, max = Math.max(1, ...rows.map(r => r.n));
-  const every = Math.ceil(n / 14);
-  let s = `<svg class="hist" viewBox="0 0 ${W} ${H + B}" role="img" aria-label="${esc(b.t)}">`;
-  xs.forEach((x, i) => {
-    const r = by.get(x), v = r ? r.n : 0, h = v ? Math.max(2, v / max * (H - 14)) : 0, x0 = i * bw + 1.5, w = Math.max(1, bw - 3);
-    s += `<g><title>${esc(b.col)} ${x}: ${fmt(v)} раз${r ? ', ' + players(r.u) : ''}</title><rect x="${i * bw}" y="0" width="${bw}" height="${H}" fill="transparent"/>`;
-    s += v ? `<rect x="${x0}" y="${H - h}" width="${w}" height="${h}" rx="2" fill="var(--accent)"/>` : `<rect x="${x0}" y="${H - 1}" width="${w}" height="1" fill="var(--line)"/>`;
-    if (v && n <= 16) s += `<text x="${x0 + w / 2}" y="${H - h - 3}" text-anchor="middle">${fmt(v)}</text>`;
-    s += '</g>';
-    if (i % every === 0 || i === n - 1) s += `<text x="${x0 + w / 2}" y="${H + 12}" text-anchor="middle">${esc(nameOf(String(x), b.labels))}</text>`;
-  });
-  return s + `</svg><p class="foot">по горизонтали — ${esc(b.col.toLowerCase())}, высота — сколько раз</p>`;
-}
-
-// Two events over one param (found vs missed): what share of each value goes the good way.
-function vsView(b, good, bad) {
-  const by = new Map(), get = v => by.get(v) || by.set(v, {v, a: 0, m: 0}).get(v);
-  good.rows.forEach(r => get(r.v).a = r.n);
-  bad.rows.forEach(r => get(r.v).m = r.n);
-  const rate = r => r.a / (r.a + r.m);
-  const rows = [...by.values()].filter(r => r.a + r.m >= 3).sort((x, y) => rate(x) - rate(y));
-  const sa = rows.reduce((s, r) => s + r.a, 0), sm = rows.reduce((s, r) => s + r.m, 0), A = b.a || 'да', M = b.m || 'нет';
-  const row = r => { const t = r.a + r.m; return `<div class="vrow" title="${esc(r.v)}: ${A} ${fmt(r.a)}, ${M} ${fmt(r.m)}"><span class="lab">${esc(nameOf(r.v, b.labels))}</span>` +
-    `<span class="vbar"><span class="good" style="width:${r.a / t * 100}%"></span><span class="bad" style="width:${r.m / t * 100}%"></span></span>` +
-    `<span class="pct">${pc(r.a, t)}</span><span class="cnt">из ${fmt(t)}</span></div>`; };
-  const cap = 10;
-  let s = `<p class="vsum"><b>${pc(sa, sa + sm)}</b>${esc(A)} в среднем <span><i class="sw" style="background:var(--good)"></i>${esc(A)}</span><span><i class="sw" style="background:var(--bad)"></i>${esc(M)}</span></p><div class="hbars">`;
-  s += rows.slice(0, cap).map(row).join('');
-  if (rows.length > cap) s += `<details class="more"><summary>ещё ${rows.length - cap}</summary>${rows.slice(cap).map(row).join('')}</details>`;
-  return s + `</div><p class="foot">сначала худшие; справа — доля «${esc(A)}» и сколько раз встречалась</p>`;
-}
-
-// Several breakdowns of one user property (store) as one table.
-function storeMatrix(items) {
-  const b0 = items[0].b, vals = [...new Set(items.flatMap(x => x.data.rows.map(r => r.v)))];
-  const tot = items.map(x => x.data.rows.reduce((s, r) => s + r.n, 0) || 1);
-  let s = `<div class="sub wide2"><table class="matrix"><thead><tr><th>${esc(b0.col)}</th>` +
-    items.map(x => `<th class="n" title="${esc(x.b.event)}">${esc(x.b.short || shortT(x.b))}</th>`).join('') + '</tr></thead><tbody>';
-  vals.forEach(v => {
-    s += `<tr><td title="${esc(v)}">${esc(nameOf(v, b0.labels))}</td>` + items.map((x, i) => {
-      const r = x.data.rows.find(r => r.v === v);
-      return `<td class="n">${r ? `${fmt(r.n)} <small>${pc(r.n, tot[i])}</small>` : '–'}</td>`;
-    }).join('') + '</tr>';
-  });
-  return s + '</tbody></table><p class="foot">сколько раз и доля в столбце; события без метки магазина (старые версии) не считаются</p></div>';
+let reportSeq = 0;
+async function loadReports(force) {
+  if (!GA4.signedIn()) return;
+  const seq = ++reportSeq; staleAt = 0; lastError = '';
+  document.body.classList.add('loading');
+  try {
+    if (current === ALL) await loadOverview(seq, force);
+    else await loadGame(seq, force);
+    lastAt = Date.now();
+  } catch (e) { fail(e); }
+  document.body.classList.remove('loading');
+  setStatus();
 }
 
 // ---------------------------------------------------------------- all games
 
-async function loadOverview() {
-  if (current !== ALL || !props.length) return;
-  const p = period;
-  document.body.classList.add('loading');
-  Journey.live(props.map(x => x.id));
-  Retention.all(props.map(x => x.id));
-  try {
-    const d = await GA4.overview(props.map(x => x.id), p);
-    if (current !== ALL || p !== period) return;
-    lastError = ''; lastRt = Date.now();
-    $('expired').hidden = true;
-    renderOverview(d);
-    setStatus();
-  } catch (e) { fail(e); }
-  finally { if (current === ALL && p === period) document.body.classList.remove('loading'); }
-}
-
-// One row per game with everything the overview shows.
-function gameRows(d) {
-  return props.map(p => {
-    const g = d.games[p.id] || {}, tot = byRange(g.totals), T = tot.cur[0] || {}, Y = tot.prev[0] || {};
-    const evR = byRange(g.events), ev = w => name => num((evR[w].find(r => r.eventName === name) || {}).eventCount);
-    const side = (R, w) => {
-      const e = ev(w), a = num(R.activeUsers);
-      return {
-        active: a, fresh: num(R.newUsers), sessions: num(R.sessions), eng: num(R.userEngagementDuration),
-        time: a ? num(R.userEngagementDuration) / a : 0,
-        removes: e('app_remove'), installs: e('first_open'), levels: e('level_start'),
-        levelsPer: a ? e('level_start') / a : 0, sessPer: a ? num(R.sessions) / a : 0,
-        buys: e('purchase') + e('in_app_purchase') + e('remove_ads_bought') + e('iap_bought'),
-      };
-    };
-    const rt = g.rt_total && !g.rt_total.error ? num(((g.rt_total.rows || [])[0] || {}).activeUsers) : 0;
-    const err = (g.totals && g.totals.error) || '';
-    return {id: p.id, name: p.name, t: side(T, 'cur'), y: side(Y, 'prev'), rt, err, days: (g.days && g.days.rows) || []};
-  });
-}
-
-// Horizontal bars, one per game, longest first: this period as a coloured bar,
-// the previous one as a thin tick, value and change on the right.
-function cmpList(title, hint, rows, key, f, badWhenUp) {
-  const live = rows.filter(r => r.t[key] || r.y[key]).sort((a, b) => b.t[key] - a.t[key]);
-  const max = Math.max(1e-9, ...live.map(r => Math.max(r.t[key], r.y[key])));
-  let s = `<div class="cmp"><h3>${title}</h3><p class="hint">${hint}</p>`;
-  if (!live.length) return s + '<div class="empty">Пока ничего</div></div>';
-  live.forEach(r => {
-    const v = r.t[key], y = r.y[key];
-    s += `<div class="cmprow" title="${esc(r.name)}: ${f(v)} (было ${f(y)})"><span class="name">${swatch(r.id)}${esc(r.name)}</span>` +
-      `<span class="track"><span class="fill" style="width:${v / max * 100}%;background:${colorOf(r.id)}"></span>` +
-      `<span class="prev" style="left:calc(${y / max * 100}% - 1px)"></span></span>` +
-      `<span class="v">${f(v)}${delta(v, y, badWhenUp)}</span></div>`;
-  });
-  return s + '</div>';
-}
-
-// Active players per day, one stacked bar per day, a coloured piece per game.
-function stackedDays(rows, dates, inPeriod) {
-  const games = rows.filter(r => r.days.some(x => num(x.activeUsers)));
-  const val = (g, date) => num((g.days.find(x => x.date === date) || {}).activeUsers);
-  const totals = dates.map(date => games.reduce((s, g) => s + val(g, date), 0));
-  const W = 900, H = 170, L = 30, B = 20, n = dates.length;
-  const top = niceMax(Math.max(1, ...totals) * 1.15);
-  const bw = (W - L) / n, yy = v => 14 + (H - 14) * (1 - v / top);
-  const labelEvery = Math.ceil(n / 8), gap = n > 20 ? 2 : 4;
-  let s = `<svg viewBox="0 0 ${W} ${H + B}" role="img" aria-label="Активные игроки по дням по играм">`;
-  [0, .5, 1].forEach(f => {
-    const v = Math.round(top * f);
-    s += `<line x1="${L}" x2="${W}" y1="${yy(v)}" y2="${yy(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${yy(v) + 3}" text-anchor="end">${v}</text>`;
-  });
-  dates.forEach((date, i) => {
-    const x0 = L + i * bw + gap, w = Math.max(1, bw - gap * 2), dd = `${date.slice(6)}.${date.slice(4, 6)}`;
-    let acc = 0;
-    s += `<g opacity="${inPeriod.has(date) ? 1 : .35}">`;
-    games.forEach(g => {
-      const v = val(g, date);
-      if (!v) return;
-      const y1 = yy(acc + v), y0 = yy(acc);
-      // 2px panel-coloured stroke separates the pieces of one stack
-      s += `<rect x="${x0}" y="${y1}" width="${w}" height="${Math.max(1, y0 - y1)}" fill="${colorOf(g.id)}" stroke="var(--panel)" stroke-width="1"><title>${dd} · ${esc(g.name)}: ${v} игроков (всего ${totals[i]})</title></rect>`;
-      acc += v;
-    });
-    if (totals[i] && n <= 20) s += `<text x="${x0 + w / 2}" y="${yy(totals[i]) - 4}" text-anchor="middle" style="fill:var(--fg)">${totals[i]}</text>`;
-    s += '</g>';
-    if ((n - 1 - i) % labelEvery === 0) s += `<text x="${x0 + w / 2}" y="${H + 15}" text-anchor="middle">${dd}</text>`;
-  });
-  return {svg: s + '</svg>', games};
-}
-
-function renderOverview(d) {
-  const P = PERIODS[d.period] || PERIODS.today;
-  const rows = gameRows(d);
-  const sum = (w, k) => rows.reduce((s, r) => s + r[w][k], 0);
-
-  // Live: everyone playing right now, split by game.
-  const rtTotal = rows.reduce((s, r) => s + r.rt, 0), rtMax = Math.max(1, ...rows.map(r => r.rt));
-  $('ovRtTotal').firstChild.nodeValue = String(rtTotal);
-  $('ovRtGames').innerHTML = rows.filter(r => r.rt).sort((a, b) => b.rt - a.rt).map(r =>
-    `<div class="cmprow"><span class="name">${swatch(r.id)}${esc(r.name)}</span><span class="track"><span class="fill" style="width:${r.rt / rtMax * 100}%;background:${colorOf(r.id)}"></span></span><span class="v">${r.rt}</span></div>`).join('')
-    || '<div class="empty">Сейчас никто не играет</div>';
-
-  // Tiles: all games added up.
-  const timeAll = w => sum(w, 'active') ? sum(w, 'eng') / sum(w, 'active') : 0;
-  const tiles = [
-    ['Активные игроки', sum('t', 'active'), sum('y', 'active'), fmt],
-    ['Новые игроки', sum('t', 'fresh'), sum('y', 'fresh'), fmt],
-    ['Сессии', sum('t', 'sessions'), sum('y', 'sessions'), fmt],
-    ['Время на игрока', timeAll('t'), timeAll('y'), dur],
-    ['Начато уровней', sum('t', 'levels'), sum('y', 'levels'), fmt],
-    ['Удаления', sum('t', 'removes'), sum('y', 'removes'), fmt, true],
-    ['Покупки', sum('t', 'buys'), sum('y', 'buys'), fmt],
-    ['Игр с игроками', rows.filter(r => r.t.active).length, rows.filter(r => r.y.active).length, fmt],
-  ];
-  $('tiles').innerHTML = tiles.map(([label, t, y, f, bad]) =>
-    `<div class="tile"><span class="label">${label}</span><span class="val">${f(t)}</span>` +
-    `<span class="sub">${delta(t, y, bad)}${P.prev} ${f(y)}</span></div>`).join('');
-
-  // Plain-words headlines.
-  const live = rows.filter(r => r.t.active);
-  const cards = [];
-  const best = [...live].sort((a, b) => b.t.active - a.t.active)[0];
-  if (best) cards.push(['', `${best.name}: ${fmt(best.t.active)}`, `больше всего игроков ${P.where}`]);
-  const grow = live.filter(r => r.y.active >= 5).map(r => Object.assign({g: r.t.active / r.y.active - 1}, r)).sort((a, b) => b.g - a.g);
-  if (grow.length && grow[0].g > 0) cards.push(['', `${grow[0].name}: +${Math.round(grow[0].g * 100)}%`, `быстрее всех растёт (было ${fmt(grow[0].y.active)} игроков)`]);
-  if (grow.length && grow[grow.length - 1].g < 0) { const r = grow[grow.length - 1]; cards.push(['bad', `${r.name}: ${Math.round(r.g * 100)}%`, `сильнее всех просела (было ${fmt(r.y.active)} игроков)`]); }
-  const churn = live.filter(r => r.t.installs >= 10).map(r => Object.assign({c: r.t.removes / r.t.installs}, r)).sort((a, b) => b.c - a.c)[0];
-  if (churn && churn.c > 0) cards.push(['warn', `${churn.name}: ${Math.round(churn.c * 100)} из 100`, 'больше всего удалений на установку']);
-  const deep = [...live].filter(r => r.t.active >= 5).sort((a, b) => b.t.time - a.t.time)[0];
-  if (deep) cards.push(['', `${deep.name}: ${dur(deep.t.time)}`, 'дольше всех играют (в среднем на игрока)']);
-  $('ovInsights').innerHTML = cards.map(([cls, b, t]) => `<div class="insight ${cls}"><b>${esc(b)}</b><span>${t}</span></div>`).join('');
-
-  $('ovCmp').innerHTML = [
-    cmpList('Активные игроки', 'Сколько разных людей заходили в игру', rows, 'active', fmt),
-    cmpList('Новые игроки', 'Впервые открыли игру — по сути установки', rows, 'fresh', fmt),
-    cmpList('Время на игрока', 'Сколько в среднем один игрок провёл в игре за период', rows, 'time', dur),
-    cmpList('Уровней на игрока', 'Сколько уровней (забегов, треков) в среднем начинает один игрок', rows, 'levelsPer', fmt),
-    cmpList('Удаления', 'Сколько раз игру удалили. Рост — плохо', rows, 'removes', fmt, true),
+async function loadOverview(seq, force) {
+  const ids = props.map(p => p.id);
+  const [ov, ret] = await Promise.all([GA4.overview(ids, period, force), GA4.retentionAll(ids)]);
+  if (seq !== reportSeq) return;
+  const P = PERIODS[period], S = {};
+  ids.forEach(id => { const d = ov.games[id]; note(d); if (d && !d._error || d && d.totals) S[id] = stats(d, ov); });
+  const sumOf = (k, f) => Object.values(S).reduce((a, s) => a + (s[k][f] || 0), 0);
+  const c = f => sumOf('cur', f), p = f => sumOf('prev', f);
+  const timeC = c('playerDays') ? Object.values(S).reduce((a, s) => a + s.cur.time * s.cur.playerDays, 0) / c('playerDays') : 0;
+  const timeP = p('playerDays') ? Object.values(S).reduce((a, s) => a + s.prev.time * s.prev.playerDays, 0) / p('playerDays') : 0;
+  const rev = c('revenue');
+  $('tiles').innerHTML = [
+    tile('play', icons.play, 'Игроков в день', fmt(c('dau')), '', `${delta(c('dau'), p('dau'))} всего ${fmt(c('users'))} ${P.where}`),
+    tile('play', icons.new, 'Новых игроков', fmt(c('newUsers')), '', delta(c('newUsers'), p('newUsers'))),
+    tile('play', icons.time, 'Время в игре', mins(timeC), '', `${delta(timeC, timeP)} на игрока в день`),
+    tile('ads', icons.ads, 'Реклама', fmt(c('ads')), '', `${delta(c('ads'), p('ads'))} ${fmt1(c('playerDays') ? c('ads') / c('playerDays') : 0)} на игрока в день`),
+    tile('money', icons.money, 'Покупки', fmt(c('bought')), '', `${delta(c('bought'), p('bought'))} ${rev ? money(rev) : ''}`),
+    tile('review', icons.review, 'Просили оценить', fmt(c('askU')), 'игроков', `${delta(c('askU'), p('askU'))} окно Play: ${fmt(c('flowU'))}`),
+    tile('leave', icons.leave, 'Удалили', fmt(c('removed')), '', `${delta(c('removed'), p('removed'), true)} ${pct(c('removed'), c('installs'))} от установок`),
   ].join('');
 
-  const {svg, games} = stackedDays(rows, d.chart_days, new Set(d.period_days));
-  $('ovDaysTitle').textContent = 'Игроки по дням, ' + d.chart_days.length + ' дней';
-  $('ovDaysLegend').innerHTML = games.map(g => `<span class="gl">${swatch(g.id)}${esc(g.name)}</span>`).join('') +
-    (d.period === 'month' ? '' : '<span>яркие столбцы — выбранный период</span>');
-  $('ovDays').innerHTML = games.length ? svg : '<div class="empty">Пока ничего</div>';
-
-  // Summary table, busiest game first; a row opens that game's tab.
-  const sorted = [...rows].sort((a, b) => b.t.active - a.t.active || b.rt - a.rt);
-  const per100 = r => r.t.installs ? Math.round(r.t.removes / r.t.installs * 100) : null;
-  $('ovTable').innerHTML = `<table><thead><tr><th>Игра</th><th class="n" title="за последние 30 минут">Сейчас</th><th class="n">Активные</th><th></th><th class="n">Новые</th><th class="n">Удаления</th><th class="n" title="удалений на 100 установок за период">На 100 уст.</th><th class="n">Сессий на игрока</th><th class="n">Время на игрока</th><th class="n">Уровней на игрока</th></tr></thead><tbody>` +
-    sorted.map(r => r.err
-      ? `<tr><td class="game">${swatch(r.id)}${esc(r.name)}</td><td colspan="9" class="err">${esc(r.err)}</td></tr>`
-      : `<tr class="click" data-id="${esc(r.id)}"><td class="game">${swatch(r.id)}${esc(r.name)}</td><td class="n">${fmt(r.rt)}</td><td class="n">${fmt(r.t.active)}</td><td class="n">${delta(r.t.active, r.y.active)}</td>` +
-        `<td class="n">${fmt(r.t.fresh)}</td><td class="n">${fmt(r.t.removes)}</td><td class="n">${per100(r) == null ? '–' : per100(r)}</td>` +
-        `<td class="n">${fmt(r.t.sessPer)}</td><td class="n">${dur(r.t.time)}</td><td class="n">${fmt(r.t.levelsPer)}</td></tr>`).join('') + '</tbody></table>';
+  // table
+  const rtN = id => lastRtAll && lastRtAll[id] && lastRtAll[id].now ? num((lastRtAll[id].now[0] || {}).activeUsers) : null;
+  const R = id => retRates(ret[id]);
+  const td = (v, prev, bad, small) => `<td class="n">${v}${small ? `<small>${small}</small>` : ''}${prev !== undefined ? `<small>${delta(...prev, bad) || '&nbsp;'}</small>` : ''}</td>`;
+  const rows = props.map(pp => {
+    const s = S[pp.id], err = ov.games[pp.id] && ov.games[pp.id]._error;
+    if (!s) return `<tr><td class="game"><i class="gd" style="background:${colorOf(pp.id)}"></i>${esc(pp.name)}</td><td colspan="9" class="err">${esc(err || 'нет данных')}</td></tr>`;
+    const a = s.cur, b = s.prev, r = R(pp.id);
+    return `<tr class="click ${a.playerDays ? '' : 'quiet'}" data-id="${esc(pp.id)}"><td class="game"><i class="gd" style="background:${colorOf(pp.id)}"></i>${esc(pp.name)}</td>
+      <td class="n">${rtN(pp.id) == null ? '–' : fmt(rtN(pp.id))}</td>
+      ${td(fmt(a.dau, a.dau < 10 ? 1 : 0), [a.dau, b.dau])}
+      ${td(fmt(a.newUsers), [a.newUsers, b.newUsers])}
+      ${td(mins(a.time), [a.time, b.time])}
+      ${td(fmt1(a.adsPer), [a.adsPer, b.adsPer])}
+      ${td(fmt(a.bought), [a.bought, b.bought], false)}
+      ${td(fmt(a.askU), [a.askU, b.askU])}
+      ${td(fmt(a.removed), [a.removed, b.removed], true)}
+      <td class="n">${pct(a.removed, a.installs)}</td>
+      <td class="n">${r && r[1] ? Math.round(r[1].v * 100) + '%' : '–'}<small>${r && r[7] ? 'D7 ' + Math.round(r[7].v * 100) + '%' : '&nbsp;'}</small></td></tr>`;
+  }).join('');
+  $('ovTable').innerHTML = `<table><thead><tr><th>Игра</th><th class="n">Сейчас</th><th class="n">Игроков в день</th><th class="n">Новых</th><th class="n">Время / игрок</th><th class="n">Рекламы / игрок</th><th class="n">Покупок</th><th class="n">Просили оценку</th><th class="n">Удалили</th><th class="n">% удаливших</th><th class="n" title="Доля новых игроков, вернувшихся на следующий день / через неделю (новички за 5 недель)">Вернулись D1</th></tr></thead><tbody>${rows}</tbody></table>`;
   $('ovTable').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => select(tr.dataset.id));
-  const quiet = rows.filter(r => !r.t.active && !r.y.active && !r.err).map(r => r.name);
-  $('ovNote').textContent = 'Активные во всех играх — сумма по играм: человек, игравший в две игры, посчитан дважды. ' +
-    (quiet.length ? 'Без игроков за период: ' + quiet.join(', ') + '.' : '');
+  $('ovNote').textContent = P.where;
+
+  // stacked players per day
+  const buckets = bucket(ov.chart_days.slice(-Math.max(ov.len === 1 ? 14 : ov.len, 1)));
+  const weekly = buckets[0] && buckets[0].length > 1;
+  const stacks = props.filter(pp => S[pp.id]).map(pp => {
+    const byDay = Object.fromEntries((ov.games[pp.id].days || []).map(r => [r.date, num(r.activeUsers)]));
+    return {name: pp.name, color: colorOf(pp.id), values: buckets.map(bk => Math.round(bk.reduce((a, x) => a + (byDay[x] || 0), 0) / bk.length))};
+  });
+  const labels = buckets.map(bk => dm(bk[0]));
+  $('ovDays').innerHTML = stackChart(labels, stacks, {tipTitle: i => weekly ? `неделя с ${dayLabel(buckets[i][0])}, в среднем в день` : dayLabel(buckets[i][0])});
+  $('ovLegend').innerHTML = stacks.map(s => `<span><i class="box" style="background:${s.color}"></i>${esc(s.name)}</span>`).join('');
+  $('ovDaysNote').textContent = weekly ? 'по неделям, в среднем за день' : (ov.len === 1 ? 'последние 14 дней' : 'по дням');
 }
 
-let started = false;
+// ---------------------------------------------------------------- retention
 
-// Runs once a Google token is in hand: list properties and start polling.
+function retRates(r) {
+  if (!r || !Array.isArray(r.rows)) return null;
+  const today = wall(r.today), by = new Map();
+  r.rows.forEach(x => {
+    const c = by.get(x.cohort) || by.set(x.cohort, Array(r.days + 1).fill(0)).get(x.cohort);
+    const n = +x.cohortNthDay; if (n <= r.days) c[n] = num(x.cohortActiveUsers);
+  });
+  const coh = [...by.entries()].map(([name, a]) => ({age: Math.round((today - wall(name.slice(1))) / 864e5), a})).filter(c => c.a[0]);
+  const out = [];
+  for (let n = 0; n <= r.days; n++) {
+    let back = 0, base = 0;
+    coh.forEach(c => { if (n < c.age) { back += c.a[n]; base += c.a[0]; } });
+    out[n] = base ? {v: back / base, back, base} : null;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- one game
+
+async function loadGame(seq, force) {
+  const id = current;
+  const dP = GA4.game(id, period, force), rP = GA4.retention(id).catch(e => { if (e instanceof GA4.NeedLogin) throw e; return {error: e.message}; });
+  const rmP = GA4.removers(id, period, force).catch(e => { if (e instanceof GA4.NeedLogin) throw e; return {_error: e.message}; });
+  const d = await dP;
+  if (seq !== reportSeq || id !== current) return;
+  note(d);
+  renderGame(d);
+  const ret = await rP;
+  if (seq === reportSeq && id === current) renderRetention(ret);
+  const rm = await rmP;
+  if (seq === reportSeq && id === current) { note(rm); renderRemovers(rm, d); }
+}
+
+function renderGame(d) {
+  const P = PERIODS[period], st = stats(d, d), a = st.cur, b = st.prev;
+  if (d._error && !d.totals) { $('tiles').innerHTML = `<div class="panel err">${esc(d._error)}</div>`; }
+  $('tiles').innerHTML = [
+    tile('play', icons.play, 'Игроков в день', fmt(a.dau, a.dau < 10 ? 1 : 0), '', `${delta(a.dau, b.dau)} всего ${fmt(a.users)} ${P.where}`),
+    tile('play', icons.new, 'Новых игроков', fmt(a.newUsers), '', delta(a.newUsers, b.newUsers)),
+    tile('play', icons.time, 'Время в игре', mins(a.time), '', `${delta(a.time, b.time)} на игрока в день · сессия ${mins(a.sessionLen)}`),
+    tile('ads', icons.ads, 'Реклама', fmt(a.ads), '', `${delta(a.ads, b.ads)} ${fmt1(a.adsPer)} на игрока в день`),
+    tile('money', icons.money, 'Покупки', fmt(a.bought), '', `${delta(a.bought, b.bought)} ${a.revenue ? money(a.revenue) : ''} ${a.taps ? '· нажали «купить» ' + fmt(a.tapUsers) : ''}`),
+    tile('review', icons.review, 'Просили оценить', fmt(a.askU), 'игроков', `${delta(a.askU, b.askU)} окно Play: ${fmt(a.flowU)}`),
+    tile('leave', icons.leave, 'Удалили', fmt(a.removed), '', `${delta(a.removed, b.removed, true)} ${pct(a.removed, a.installs)} от установок`),
+  ].join('');
+
+  // hours (1-day periods)
+  $('hoursPanel').hidden = d.len !== 1;
+  if (d.len === 1 && Array.isArray(d.hours)) {
+    const cur = d.cur_days[0], prev = d.prev_days[0], t = new Array(24).fill(null), y = new Array(24).fill(0);
+    d.hours.forEach(r => { const day = r.dateHour.slice(0, 8), h = +r.dateHour.slice(8); if (day === cur) t[h] = num(r.activeUsers); else if (day === prev) y[h] = num(r.activeUsers); });
+    const last = cur === d.today ? d.hour : 23;
+    for (let h = 0; h <= last; h++) if (t[h] == null) t[h] = 0;
+    const labels = t.map((_, h) => String(h).padStart(2, '0') + ':00');
+    $('hCur').textContent = P.where; $('hPrev').textContent = P.prev;
+    $('hours').innerHTML = lineChart(labels, [{name: P.prev, values: y, type: 'dash'}, {name: P.where, color: 'var(--k-play)', values: t, type: 'area'}]);
+  }
+
+  // per day, with the previous period dashed under it
+  const byDay = Object.fromEntries((Array.isArray(d.days) ? d.days : []).map(r => [r.date, r]));
+  const days = d.chart_days, prevDays = d.len === 1 ? [] : d.prev_days;
+  const B = bucket(days), PB = prevDays.length ? bucket(prevDays) : [], weekly = B[0] && B[0].length > 1;
+  const avg = (bk, f) => bk.reduce((s, x) => s + num((byDay[x] || {})[f]), 0) / bk.length;
+  const labels = B.map(bk => dm(bk[0])), tipT = i => weekly ? `неделя с ${dayLabel(B[i][0])}, в среднем в день` : dayLabel(B[i][0]);
+  const series = [{name: 'новые', color: 'var(--c3)', values: B.map(bk => avg(bk, 'newUsers')), type: 'bar'}];
+  if (PB.length === B.length) series.unshift({name: 'играли, ' + P.prev, values: PB.map(bk => avg(bk, 'activeUsers')), type: 'dash'});
+  series.push({name: 'играли', color: 'var(--k-play)', values: B.map(bk => avg(bk, 'activeUsers')), type: 'area'});
+  $('days').innerHTML = lineChart(labels, series, {tipTitle: tipT});
+  $('daysNote').textContent = weekly ? 'по неделям, в среднем за день' : d.len === 1 ? 'последние 14 дней' : 'по дням';
+
+  // time per player per day
+  const tm = bk => { const u = bk.reduce((s, x) => s + num((byDay[x] || {}).activeUsers), 0); return u ? bk.reduce((s, x) => s + num((byDay[x] || {}).userEngagementDuration), 0) / u / 60 : null; };
+  const tser = [{name: 'минут на игрока', color: 'var(--k-play)', values: B.map(tm), type: 'area'}];
+  if (PB.length === B.length) tser.unshift({name: P.prev, values: PB.map(tm), type: 'dash'});
+  $('timeChart').innerHTML = lineChart(labels, tser, {w: 440, h: 170, tipTitle: tipT, fmt: v => fmt(v, 1) + ' мин', axisFmt: v => fmt(v, 1)});
+  $('timeMinis').innerHTML = [[mins(a.time), 'в день на игрока'], [mins(a.sessionLen), 'одна сессия'],
+    [fmt1(a.users ? a.sessions / a.users : 0), 'сессий на игрока ' + P.where]].map(([v, l]) => `<div class="mini"><b>${v}</b><span>${l}</span></div>`).join('');
+
+  // ads per day + by type
+  const evDay = {};
+  (Array.isArray(d.dayEvents) ? d.dayEvents : []).forEach(r => { (evDay[r.date] = evDay[r.date] || {})[r.eventName] = num(r.eventCount); });
+  const adsOn = x => Object.keys(G.ads).reduce((s, e) => s + ((evDay[x] || {})[e] || 0), 0);
+  const aser = [{name: 'показов', color: 'var(--k-ads)', values: B.map(bk => bk.reduce((s, x) => s + adsOn(x), 0) / bk.length), type: 'bar'}];
+  $('adsChart').innerHTML = lineChart(labels, aser, {w: 440, h: 150, tipTitle: tipT, barW: .6, axisFmt: v => fmt(v)});
+  const types = Object.entries(G.ads).map(([e, label]) => [label, (a.ev[e] || {}).n || 0, ((a.ev[e] || {}).u ? fmt(a.ev[e].u) + ' игр.' : '')]).filter(r => r[1]);
+  $('adsTypes').innerHTML = hbars(types, {empty: 'Игра не отправляет события показа рекламы'}) +
+    (a.ads ? `<p class="foot">${fmt1(a.adsPer)} показа на игрока в день · ${delta(a.ads, b.ads)} к периоду ${P.prev}</p>` : '');
+
+  // purchases
+  $('buyMinis').innerHTML = [[fmt(a.bought), 'покупок'], [a.revenue ? money(a.revenue) : '–', 'выручка (GA4)'],
+    [fmt(a.tapUsers), 'нажимали «купить»'], [a.tapUsers ? pct(a.buyers, a.tapUsers) : '–', 'из них купили']]
+    .map(([v, l]) => `<div class="mini"><b>${v}</b><span>${l}</span></div>`).join('');
+  const buys = G.bought.concat(G.bought.some(e => a.ev[e]) ? [] : [G.autoBought]).concat(G.buyTap).map(e => [evName(e), (a.ev[e] || {}).n || 0, (a.ev[e] || {}).u ? fmt(a.ev[e].u) + ' игр.' : '']).filter(r => r[1]);
+  $('buyList').innerHTML = hbars(buys, {empty: 'Покупок не было'});
+
+  // reviews
+  $('revMinis').innerHTML = [[fmt(a.askU), 'игроков попросили оценить'], [fmt(a.flowU), 'открылось окно Google Play'],
+    [a.users ? pct(a.askU, a.users) : '–', 'от всех игроков']].map(([v, l]) => `<div class="mini"><b>${v}</b><span>${l}</span></div>`).join('');
+
+  // leaving: removal age histogram + quits
+  const BK = [['в тот же день', 0, 0], ['на следующий день', 1, 1], ['через 2–3 дня', 2, 3], ['через 4–7 дней', 4, 7], ['через 1–2 недели', 8, 14], ['через 2–4 недели', 15, 30], ['позже месяца', 31, 1e9]];
+  const cnt = BK.map(() => 0); let known = 0, sameDay = 0;
+  (Array.isArray(d.removeAge) ? d.removeAge : []).forEach(r => {
+    if (!/^\d{8}$/.test(r.firstSessionDate)) return;
+    const k = Math.round((wall(r.date) - wall(r.firstSessionDate)) / 864e5), n = num(r.eventCount);
+    const i = BK.findIndex(([, lo, hi]) => k >= lo && k <= hi); if (i >= 0) { cnt[i] += n; known += n; if (i === 0) sameDay += n; }
+  });
+  $('removeAge').innerHTML = hbars(BK.map(([l], i) => [l, cnt[i], known ? pct(cnt[i], known) : '']), {empty: 'Никто не удалил'});
+  $('leaveMinis').innerHTML = [[fmt(a.removed), 'удалили ' + P.where], [pct(a.removed, a.installs), 'от установок'],
+    [known ? pct(sameDay, known) : '–', 'удалили в день установки'], [fmt(a.quits), 'раз бросили игру посреди забега'],
+    [fmt(a.crashes), 'вылетов / зависаний']].map(([v, l]) => `<div class="mini"><b>${v}</b><span>${l}</span></div>`).join('');
+  $('leaveNote').textContent = P.where;
+}
+
+function renderRetention(r) {
+  const R = retRates(r);
+  if (!R) { $('retCurve').innerHTML = `<div class="err">${esc(r && r.error || 'нет данных')}</div>`; return; }
+  const ns = Array.from({length: r.days}, (_, i) => i + 1);
+  $('retCurve').innerHTML = lineChart(ns.map(n => 'день ' + n), [{name: 'вернулись', color: 'var(--k-leave)', values: ns.map(n => R[n] ? R[n].v * 100 : null), type: 'area'}],
+    {w: 560, h: 170, fmt: v => fmt(v, v < 10 ? 1 : 0) + '%', axisFmt: v => Math.round(v) + '%', xLabel: i => 'D' + ns[i],
+     tipTitle: i => `день ${ns[i]}` + (R[ns[i]] ? ` · ${fmt(R[ns[i]].back)} из ${fmt(R[ns[i]].base)}` : '')});
+  const pc = n => R[n] ? Math.round(R[n].v * 100) + '%' : '–';
+  $('retFoot').textContent = `Из новых игроков за 5 недель вернулись: на следующий день ${pc(1)}, через неделю ${pc(7)}, через 2 недели ${pc(14)}, через 4 недели ${pc(28)}.`;
+}
+
+// ---------------------------------------------------------------- removers
+
+const kindOf = e => G.ads[e] ? 'ads' : (G.quit.includes(e) || G.crash.includes(e)) ? 'leave' : (G.bought.includes(e) || G.buyTap.includes(e)) ? 'money' : '';
+const BORING = new Set(['session_start', 'first_open', 'app_update', 'user_engagement', 'screen_view', 'game_ready', G.remove]);
+
+function renderRemovers(rm, d) {
+  const P = PERIODS[period];
+  if (!Array.isArray(rm.list)) { $('rmList').innerHTML = `<div class="err">${esc(rm._error || (rm.list && rm.list.error) || 'нет данных')}</div>`; $('rmLast').innerHTML = $('rmPlayed').innerHTML = ''; return; }
+  if (!rm.list.length) { $('rmList').innerHTML = `<div class="empty">Никто не удалил игру ${P.where}.</div>`; $('rmLast').innerHTML = $('rmPlayed').innerHTML = ''; $('rmNote').textContent = ''; return; }
+  const K = GA4.PKEY, key = r => K.map(k => r[k]).join('|');
+  const steps = new Map(), time = new Map();
+  (Array.isArray(rm.steps) ? rm.steps : []).forEach(r => { const k = key(r); (steps.get(k) || steps.set(k, []).get(k)).push([r.dateHourMinute, r.eventName, num(r.eventCount)]); });
+  (Array.isArray(rm.time) ? rm.time : []).forEach(r => time.set(key(r), r));
+  const lastCount = new Map(), played = [0, 0, 0, 0, 0];
+  const PB = [['меньше минуты', 60], ['1–5 минут', 300], ['5–15 минут', 900], ['15–60 минут', 3600], ['больше часа', Infinity]];
+  const people = rm.list.map(r => {
+    const k = key(r), at = r.dateHourMinute, st = (steps.get(k) || []).filter(s => s[0] <= at).sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0);
+    const before = st.filter(s => s[1] !== G.remove);
+    const meaningful = before.filter(s => !BORING.has(s[1]));
+    const last = meaningful.length ? meaningful[meaningful.length - 1][1] : (before.length ? 'session_start' : null);
+    const lastLabel = last ? (BORING.has(last) ? 'Только открыл игру' : evName(last)) : 'Нет других событий в отчёте';
+    lastCount.set(lastLabel, (lastCount.get(lastLabel) || 0) + 1);
+    const t = time.get(k) || {}, eng = num(t.userEngagementDuration);
+    played[PB.findIndex(([, lim]) => eng < lim)]++;
+    const lastPlay = before.length ? before[before.length - 1][0] : null;
+    const ads = before.reduce((s, x) => s + (G.ads[x[1]] ? x[2] : 0), 0);
+    return {r, st, before, meaningful, eng, sessions: num(t.sessions), lastPlay, ads};
+  });
+  $('rmNote').textContent = `последние ${people.length} ${plural(people.length, 'удаление', 'удаления', 'удалений')} ${P.where}`;
+  $('rmLast').innerHTML = hbars([...lastCount.entries()].sort((x, y) => y[1] - x[1]).slice(0, 10).map(([l, n]) => [l, n, pct(n, people.length)]));
+  $('rmPlayed').innerHTML = hbars(PB.map(([l], i) => [l, played[i], pct(played[i], people.length)])) +
+    `<p class="foot">Время в игре за всё время с установки (до 90 дней назад).</p>`;
+
+  $('rmList').innerHTML = people.map((p, i) => {
+    const r = p.r, inst = /^\d{8}$/.test(r.firstSessionDate) ? r.firstSessionDate : null;
+    // the install is known to the day only
+    const lifeDays = inst ? Math.round((wall(r.dateHourMinute.slice(0, 8)) - wall(inst)) / 864e5) : null;
+    const lifeTxt = lifeDays == null ? '' : lifeDays === 0 ? 'в день установки' : lifeDays === 1 ? 'на следующий день после установки'
+      : `через ${lifeDays} ${plural(lifeDays, 'день', 'дня', 'дней')} после установки`;
+    const idle = p.lastPlay ? wall(r.dateHourMinute) - wall(p.lastPlay) : null;
+    const acts = p.meaningful.slice(-6).map((s, j, arr) => `<span class="act ${kindOf(s[1])} ${j === arr.length - 1 ? 'last' : ''}" title="${esc(s[1])} · ${dm(s[0])} ${hm(s[0])}">${esc(evName(s[1]))}${s[2] > 1 ? ' ×' + s[2] : ''}</span>`).join('');
+    return `<details class="rm"><summary>
+      <span class="cc" title="${esc(region(r.countryId))}">${esc(r.countryId)}</span>
+      <span class="who"><b>${esc(r.deviceModel)}</b><small>${esc(region(r.countryId))} · Android ${esc(r.operatingSystemVersion)}</small></span>
+      <span class="when"><b>${dm(r.dateHourMinute)} ${hm(r.dateHourMinute)}</b><small> ${esc(lifeTxt)}</small><br><small>играл ${mins(p.eng)} · ${fmt(p.sessions)} ${plural(p.sessions, 'сессия', 'сессии', 'сессий')}${p.ads ? ' · рекламы ' + p.ads : ''}${idle != null && idle > 30 * 60e3 ? ' · не заходил ' + ago(idle) : ''}</small></span>
+      <span class="acts">${acts || '<span class="note">только открыл игру</span>'}</span>
+    </summary><div class="timeline" data-i="${i}"></div></details>`;
+  }).join('');
+  // full timeline on open
+  $('rmList').querySelectorAll('details.rm').forEach(det => det.addEventListener('toggle', () => {
+    const box = det.querySelector('.timeline'); if (!det.open || box.innerHTML) return;
+    const p = people[+box.dataset.i]; let prev = null, html = '';
+    p.st.forEach(s => {
+      if (prev && wall(s[0]) - wall(prev) > 30 * 60e3) html += `<span class="gap">… перерыв ${ago(wall(s[0]) - wall(prev))}</span>`;
+      const rmv = s[1] === G.remove;
+      html += `<div><span class="tm">${dm(s[0])} ${hm(s[0])}</span><span class="${rmv ? 'rmv' : ''}">${esc(evName(s[1]))}</span><span class="note">${s[2] > 1 ? '×' + s[2] : ''}</span></div>`;
+      prev = s[0];
+    });
+    box.innerHTML = html || '<span class="note">Событий нет</span>';
+  }));
+}
+
+// ---------------------------------------------------------------- boot
+
+function applyTheme(t) { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
+applyTheme(store('gp.theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : ''));
+$('theme').onclick = () => { const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; store('gp.theme', t); applyTheme(t); };
+
 async function start() {
   $('signin').hidden = true; $('expired').hidden = true;
-  $('app').hidden = false; $('status').hidden = false; $('refresh').hidden = false; $('signout').hidden = false;
-  try {
-    props = orderProps(await GA4.properties());
-    if (!props.length) { lastError = 'у этого Google-аккаунта нет доступа ни к одному GA4-ресурсу'; setStatus(); return; }
-    const want = current || store('gp.property');
-    select(want === ALL || props.some(x => x.id === want) ? want : ALL);
-  } catch (e) { fail(e); }
-  if (started) return;
-  started = true;
-  setInterval(loadRealtime, RT_EVERY);
-  setInterval(loadReports, REPORTS_EVERY);
-  setInterval(setStatus, 10e3);
+  $('app').hidden = false; $('row2').hidden = false; $('refresh').hidden = false; $('signout').hidden = false;
+  try { props = orderProps(await GA4.properties()); }
+  catch (e) { fail(e); return; }
+  const saved = store('gp.property');
+  current = saved === ALL || props.some(p => p.id === saved) ? saved : ALL;
+  const sp = store('gp.period'); if (PERIODS[sp]) period = sp;
+  renderPeriods(); select(current);
 }
 
-async function signIn(errEl) {
-  try { await GA4.signIn(); start(); }
-  catch (e) { if (errEl) { errEl.hidden = false; errEl.textContent = 'Не удалось войти: ' + e.message; } else fail(e); }
-}
-
-function init() {
-  const savedPeriod = store('gp.period');
-  if (PERIODS[savedPeriod]) period = savedPeriod;
-  renderPeriods();
-  $('liveKinds').innerHTML = $('periodKinds').innerHTML = Journey.legend();
-  const C = window.GAME_PULSE, ex = C.excludeCountries.map(c => 'страна ' + c);
-  if (C.excludeDeviceRegex) ex.push('устройства ' + C.excludeDeviceRegex + ' (роботы Play)');
-  $('filterNote').textContent = 'Исключены: ' + ex.join(', ') + '. Live-блоки фильтруются только по стране. Данные за сегодня GA4 отдаёт с задержкой от нескольких минут до пары часов. Неделя и месяц включают сегодняшний день; активные за период считаются уникальными игроками, а не суммой по дням.';
-  if (/^PASTE_/.test(C.clientId)) {
-    $('signinErr').hidden = false;
-    $('signinErr').textContent = 'В config.js не указан OAuth Client ID.';
-    $('signinBtn').disabled = true;
-    return;
-  }
-  GA4.initAuth();
-  if (GA4.signedIn()) start();
-}
-
-$('signinBtn').onclick = () => signIn($('signinErr'));
-$('reloginBtn').onclick = () => signIn(null);
-$('refresh').onclick = () => { GA4.clearCache(); loadRealtime(); loadReports(); };
+$('signinBtn').onclick = () => GA4.signIn().then(start).catch(e => { $('signinErr').hidden = false; $('signinErr').textContent = e.message; });
+$('reloginBtn').onclick = () => GA4.signIn().then(() => { $('expired').hidden = true; loadRealtime(true); loadReports(); }).catch(fail);
 $('signout').onclick = () => { GA4.signOut(); location.reload(); };
-init();
+$('refresh').onclick = () => { loadRealtime(true); loadReports(true); };
+
+// Timers only while the page is visible: a background tab costs no quota.
+setInterval(() => { if (!document.hidden) { loadRealtime(); setStatus(); } }, RT_EVERY);
+setInterval(() => { if (!document.hidden) loadReports(); }, REPORTS_EVERY);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && GA4.signedIn()) { loadRealtime(); loadReports(); } });
+
+GA4.initAuth().catch(fail);
+if (GA4.signedIn()) start();
 </script>
 </body>
 </html>
