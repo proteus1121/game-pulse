@@ -89,6 +89,9 @@ window.GAME_PULSE = {
     run_fail: 'Ошибка в забеге: сняла нерв или отправила назад',
     full_show: 'Открыл экран полной версии',
     mp_cta: 'Нажал «Вместе» на экране конца забега',
+    shift_start: 'Начал смену (0.14)', blackout: 'Отключение света: голод лифта (0.14)', shop_open: 'Открыл мастерскую лифта (0.14)',
+    upg_buy: 'Купил улучшение лифта (0.14)', coins_x2: 'Монеты ×2 за видео (0.14)', coins_pack: 'Пачка монет: нажал / получил (0.14)',
+    coins_pack_bought: 'Купил пачку монет (0.14)', stay: 'Карточка «остаться на этаже» (0.14)',
     home_open: 'Зашёл в свою квартиру', home_buy: 'Купил мебель в квартиру', coins_earn: 'Получил монеты',
     board_open: 'Открыл доску расследования', board_solve: 'Разгадал вывод на доске', lore_find: 'Нашёл записку',
     host_offer: 'Хозяин позвонил по интеркому (выбор вещи)', host_take: 'Выбрал вещь или сделку Хозяина', item_grow: 'Вещь выросла до II стадии',
@@ -472,6 +475,10 @@ window.GAME_PULSE = {
              {event: 'run_fail', t: 'Ошибки в забеге'},
              // 0.10.4: the end screen's Together button after a win / endless / daily
              {event: 'mp_cta', t: 'Вместе с экрана конца'},
+             // 0.14: the shift (shift.js): hunger + blackout, the workshop, x2 coins, the coin pack, stay on the floor
+             {event: 'shift_start', t: 'Смены'}, {event: 'blackout', t: 'Отключения'}, {event: 'shop_open', t: 'Мастерская: заходы'},
+             {event: 'upg_buy', t: 'Мастерская: улучшения'}, {event: 'coins_x2', t: 'Монеты ×2 за видео'}, {event: 'coins_pack_bought', t: 'Пачки монет куплены'},
+             {event: 'stay', t: 'Остаться на этаже'},
              // 0.11: the player's flat (home.js): furniture for coins, the cat fed for a bonus on the next ride
              {event: 'home_open', t: 'Квартира: заходы'}, {event: 'home_buy', t: 'Квартира: покупки'},
              {event: 'cat_feed', t: 'Кот: покормили'}, {event: 'cat_ride', t: 'Кот: поехал с игроком'},
@@ -541,6 +548,11 @@ window.GAME_PULSE = {
         {event: 'host_bet', dim: 'lent', t: 'Ставка: в долг (0.11.1)', col: 'В долг'},
         {event: 'coins_earn', dim: 'from', t: 'Монеты: за что (0.11)', col: 'За что', labels: 'from'},
         {event: 'mp_cta', dim: 'from', t: 'Вместе с экрана конца: после чего (0.10.4)', col: 'Откуда', labels: 'from'},
+        {event: 'blackout', dim: 'step', t: 'Отключение: начало / пережил / нет (0.14)', col: 'Шаг'},
+        {event: 'upg_buy', dim: 'item', t: 'Мастерская: какие улучшения (0.14)', col: 'Улучшение'},
+        {event: 'stay', dim: 'step', t: 'Остаться на этаже: предложено / да / нет (0.14)', col: 'Шаг'},
+        {event: 'shift_start', dim: 'from', t: 'Смена: откуда начата (0.14)', col: 'Откуда'},
+        {event: 'coins_x2', dim: 'step', t: 'Монеты ×2: просил / получил (0.14)', col: 'Шаг'},
         {event: 'full_show', dim: 'from', t: 'Экран полной версии: откуда', col: 'Откуда', labels: 'from'},
         // 0.9.5: why an ad never came (no fill is ad_nofill_pause)
         {event: 'ad_load_fail', dim: 'code', t: 'Реклама не загрузилась: код ошибки', col: 'Код'},
