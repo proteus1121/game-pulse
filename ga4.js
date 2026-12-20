@@ -246,7 +246,10 @@
 
   async function properties() {
     const ck = 'props', hit = readCache(ck);
-    if (hit && Date.now() - hit.at < 24 * 3600e3) return hit.d;
+    // a game added to config.js titles refreshes the list at once
+    const known = hit ? new Set(hit.d.map(p => p.id)) : null;
+    const fresh = hit && ((window.GAME_PULSE || {}).titles || []).every(t => known.has(t[0]));
+    if (fresh && Date.now() - hit.at < 24 * 3600e3) return hit.d;
     const resp = await call(ADMIN + 'accountSummaries?pageSize=200');
     const props = [];
     (resp.accountSummaries || []).forEach(acc => (acc.propertySummaries || []).forEach(p =>
