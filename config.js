@@ -26,6 +26,8 @@ window.GAME_PULSE = {
     ['549388633', 'Candy Girl'],
     ['558513820', 'Neon Pigeon'],
     ['549835753', 'Zombie'],
+    ['566283544', 'Консьерж'],
+    ['571114480', 'Deep Raid'],
   ],
 
   // Counted per game on the "all games" tab.
@@ -34,12 +36,12 @@ window.GAME_PULSE = {
   // missing ones are simply zero. Names on the right are shown on the page.
   groups: {
     // an ad actually shown to the player
-    ads: {ad_apd: 'При запуске', ad_interstitial: 'Между раундами', ad_reward: 'За награду', ad_shown: 'Реклама'},
+    ads: {ad_apd: 'При запуске', ad_interstitial: 'Между раундами', ad_reward: 'За награду', ad_rewarded: 'За награду', ad_shown: 'Реклама'},
     // a purchase that went through (in_app_purchase is GA4's own, used when the game sends none)
     bought: ['remove_ads_bought', 'iap_bought', 'cash_bought', 'hunt_bought', 'coins_pack_bought', 'purchase'],
     autoBought: 'in_app_purchase',
     // pressed "buy"
-    buyTap: ['remove_ads_tap', 'iap_click', 'cash_tap', 'begin_checkout', 'hunt_mon_buy_tap'],
+    buyTap: ['remove_ads_tap', 'iap_click', 'cash_tap', 'begin_checkout', 'hunt_mon_buy_tap', 'buy_click'],
     // review: asked to rate, Google Play rating window shown
     reviewAsk: 'review_ask', reviewFlow: 'review_flow',
     install: 'first_open', remove: 'app_remove',
@@ -241,6 +243,23 @@ window.GAME_PULSE = {
     review_flow: 'Окно оценки Google Play отработало',
     app_anr: 'Игра зависла (ANR) в прошлый раз',
     app_crash: 'Игра упала в прошлый раз',
+    // Deep Raid
+    dive_start: 'Deep Raid: начал погружение (mode solo/open/invade/help, sub, sea)',
+    dive_end: 'Deep Raid: погружение закончилось (result, depth, time, cause, region)',
+    boss_kill: 'Deep Raid: убил босса',
+    rival_kill: 'Deep Raid: потопил подлодку другого капитана',
+    ghost_loot: 'Deep Raid: обобрал обломки чужой лодки',
+    wreck_looted: 'Deep Raid: обобрали его обломки',
+    museum_new: 'Deep Raid: новый артефакт в музее',
+    daily_rank: 'Deep Raid: место в дневном рейтинге',
+    sub_bought: 'Deep Raid: купил подлодку за монеты',
+    buy_click: 'Нажал «купить» (product, from)',
+    coins_credited: 'Deep Raid: монеты покупки зачислены',
+    ads_removed_state: 'Deep Raid: «Без рекламы» активно',
+    ad_rewarded: 'Видео за награду досмотрено / закрыто (tag, earned)',
+    ad_rewarded_offer: 'Предложили видео за награду',
+    replay_open: 'Deep Raid: открыл повтор погружения',
+    replay_ready: 'Deep Raid: повтор готов к отправке',
   },
 
   // Cache lifetimes (seconds). Reports are also kept in localStorage, so a
