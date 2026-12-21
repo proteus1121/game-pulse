@@ -8,9 +8,11 @@ the signed-in account can read shows up as a tab.
 - "Все игры" (first tab): who is playing now in every game, totals for the
   period (players per day, new, time in game, ads, purchases, review asks,
   removals) against the previous period, a table of games side by side
-  (with day-1 / day-7 retention) and players per day stacked by game.
+  (with day-1 / day-7 retention), players per day stacked by game and the
+  top countries of all games together.
 - A game tab: playing now (by minute), the same tiles, players per day (with
-  the previous period dashed), time in game per player, ads by type, purchases,
+  the previous period dashed), time in game per player, the top countries
+  (players, new, time, removals), ads by type, purchases,
   reviews, how fast players leave (days from install to removal, retention
   curve, dropped runs, crashes) and why: the last 40 players who removed the
   game, with their play time, ads seen and the last things they did.

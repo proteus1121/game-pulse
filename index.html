@@ -161,6 +161,10 @@ td.game { font-weight: 600; } td.game .gd { display: inline-block; width: 9px; h
 .mini { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .mini b { display: block; font: 600 20px var(--mono); }
 .mini span { color: var(--muted); font-size: 12px; }
+td.share { width: 40%; min-width: 120px; }
+td.share .track { display: block; height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; }
+td.share .fill { display: block; height: 100%; background: var(--k, var(--accent)); border-radius: 5px; min-width: 2px; }
+td.flag { font-size: 16px; padding-right: 0; width: 1%; }
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px 28px; }
 h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
 
@@ -263,6 +267,11 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
         <div class="legend" id="ovLegend"></div>
         <div class="chart" id="ovDays"></div>
       </div>
+      <div class="panel wide k-play">
+        <div class="ph"><h2>География</h2><span class="note" id="ovGeoNote"></span></div>
+        <div class="tbl" id="ovGeo"></div>
+        <p class="foot">Страна — по IP, как её определил GA4. Доля — от всех игроков периода. Время — сколько в среднем провёл в игре один игрок за весь период.</p>
+      </div>
     </section>
 
     <!-- one game -->
@@ -296,6 +305,11 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
         <div class="ph"><h2>Отзывы</h2></div>
         <div class="minis" id="revMinis"></div>
         <p class="foot" style="margin-top:0">GA4 видит только, что игра попросила оценку и что окно Google Play открылось. Поставил ли игрок звёзды и какие — только в Play Console.</p>
+      </div>
+      <div class="panel wide k-play">
+        <div class="ph"><h2>География</h2><span class="note" id="geoNote"></span></div>
+        <div class="tbl" id="geo"></div>
+        <p class="foot">Страна — по IP, как её определил GA4. Доля — от всех игроков периода. Время — сколько в среднем провёл в игре один игрок за весь период.</p>
       </div>
       <div class="panel wide k-leave">
         <div class="ph"><h2>Как быстро уходят</h2><span class="note" id="leaveNote"></span></div>
@@ -531,6 +545,42 @@ function tile(k, icon, label, val, unit, sub) {
   return `<div class="tile k-${k}"><div class="lab"><span class="icon">${icon}</span>${esc(label)}</div><div class="val">${val}${unit ? `<small>${esc(unit)}</small>` : ''}</div><div class="sub">${sub || ''}</div></div>`;
 }
 
+// ---------------------------------------------------------------- geography
+
+const regionName = (() => { let dn; try { dn = new Intl.DisplayNames(['ru'], {type: 'region'}); } catch {} return id => { try { return dn && dn.of(id) || id; } catch { return id; } }; })();
+const isCode = id => /^[A-Z]{2}$/.test(id || '');
+const flagOf = id => isCode(id) ? String.fromCodePoint(...[...id].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65)) : '🌐';
+// Rows of geo reports (one per game) summed by country; removed: geoRemove rows, if any.
+function geoRows(reports, removed) {
+  const by = new Map(), get = id => by.get(id) || by.set(id, {id, users: 0, newUsers: 0, eng: 0, removed: 0}).get(id);
+  const key = id => isCode(id) ? id : '';
+  reports.forEach(rows => (Array.isArray(rows) ? rows : []).forEach(r => {
+    const c = get(key(r.countryId)); c.users += num(r.activeUsers); c.newUsers += num(r.newUsers); c.eng += num(r.userEngagementDuration);
+  }));
+  if (Array.isArray(removed)) removed.forEach(r => { get(key(r.countryId)).removed += num(r.totalUsers); });
+  return [...by.values()].filter(c => c.users || c.removed).sort((a, b) => b.users - a.users);
+}
+const GEO_TOP = 15;
+function geoTable(rows, withRemoved) {
+  if (!rows.length) return '<div class="empty">Нет данных</div>';
+  const total = rows.reduce((a, c) => a + c.users, 0);
+  let list = rows;
+  if (rows.length > GEO_TOP + 1) {
+    const rest = rows.slice(GEO_TOP).reduce((a, c) => ({id: '*', users: a.users + c.users, newUsers: a.newUsers + c.newUsers, eng: a.eng + c.eng, removed: a.removed + c.removed, n: a.n + 1}),
+      {id: '*', users: 0, newUsers: 0, eng: 0, removed: 0, n: 0});
+    list = rows.slice(0, GEO_TOP).concat([rest]);
+  }
+  const max = Math.max(1, ...list.filter(c => c.id !== '*').map(c => c.users));
+  const name = c => c.id === '*' ? `другие (${c.n})` : c.id ? regionName(c.id) : 'не определена';
+  const body = list.map(c => `<tr${c.id === '*' ? ' class="quiet"' : ''}><td class="flag">${c.id === '*' ? '' : flagOf(c.id)}</td><td>${esc(name(c))}</td>
+    <td class="share"><span class="track"><span class="fill" style="width:${c.id === '*' ? 0 : c.users / max * 100}%"></span></span></td>
+    <td class="n">${fmt(c.users)}<small>${pct(c.users, total)}</small></td>
+    <td class="n">${fmt(c.newUsers)}</td>
+    <td class="n">${c.users ? mins(c.eng / c.users) : '–'}</td>
+    ${withRemoved ? `<td class="n">${fmt(c.removed)}<small>${c.newUsers && c.removed ? pct(c.removed, c.newUsers) + ' от новых' : '&nbsp;'}</small></td>` : ''}</tr>`).join('');
+  return `<table><thead><tr><th></th><th>Страна</th><th></th><th class="n">Игроков</th><th class="n">Новых</th><th class="n">Время / игрок</th>${withRemoved ? '<th class="n">Удалили</th>' : ''}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
 // ---------------------------------------------------------------- numbers
 
 // Everything one game's base reports tell, for the period ('cur') and the one before ('prev').
@@ -651,6 +701,11 @@ async function loadOverview(seq, force) {
   $('ovTable').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => select(tr.dataset.id));
   $('ovNote').textContent = P.where;
 
+  // geography over all games
+  const geo = geoRows(ids.map(id => ov.games[id] && ov.games[id].geo));
+  $('ovGeo').innerHTML = geoTable(geo, false);
+  $('ovGeoNote').textContent = `стран: ${geo.filter(c => c.id).length} · ${P.where}`;
+
   // stacked players per day
   const buckets = bucket(ov.chart_days.slice(-Math.max(ov.len === 1 ? 14 : ov.len, 1)));
   const weekly = buckets[0] && buckets[0].length > 1;
@@ -711,6 +766,11 @@ function renderGame(d) {
     tile('review', icons.review, 'Просили оценить', fmt(a.askU), 'игроков', `${delta(a.askU, b.askU)} окно Play: ${fmt(a.flowU)}`),
     tile('leave', icons.leave, 'Удалили', fmt(a.removed), '', `${delta(a.removed, b.removed, true)} ${pct(a.removed, a.installs)} от установок`),
   ].join('');
+
+  // geography
+  const geo = geoRows([d.geo], d.geoRemove);
+  $('geo').innerHTML = d.geo && d.geo.error ? `<div class="err">${esc(d.geo.error)}</div>` : geoTable(geo, true);
+  $('geoNote').textContent = `стран: ${geo.filter(c => c.id).length} · ${P.where}`;
 
   // hours (1-day periods)
   $('hoursPanel').hidden = d.len !== 1;

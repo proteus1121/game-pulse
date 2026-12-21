@@ -295,6 +295,7 @@
   const rep = (d, m, dr, extra, more) => withFilter(Object.assign({dateRanges: dr, dimensions: dims(d), metrics: dims(m)}, more || {}), false, extra);
   const TOT = ['activeUsers', 'newUsers', 'sessions', 'userEngagementDuration', 'totalRevenue'];
   const DAY = ['activeUsers', 'newUsers', 'userEngagementDuration', 'sessions'];
+  const GEO = 50;
 
   // Shared by both tabs: totals and counted events for the period and the one
   // before it, players per day.
@@ -305,6 +306,9 @@
       totals: rep([], TOT, [R.cur, R.prev]),
       events: rep(['eventName'], ['eventCount', 'totalUsers'], [R.cur, R.prev], eventIn(TRACKED)),
       days: rep(['date'], DAY, [R.chart], null, {limit: 1000}),
+      // where the players are: top countries of the period
+      geo: rep(['countryId'], ['activeUsers', 'newUsers', 'userEngagementDuration'], [R.cur], null,
+        {limit: GEO, orderBys: [{metric: {metricName: 'activeUsers'}, desc: true}]}),
     };
   }
 
@@ -315,6 +319,8 @@
       dayEvents: rep(['date', 'eventName'], ['eventCount'], [R.chart], eventIn(TRACKED), {limit: 10000}),
       // how many days after the first session the game was removed
       removeAge: rep(['firstSessionDate', 'date'], ['eventCount'], [R.cur], eventIs(G.remove), {limit: 10000}),
+      // who removed it, by country
+      geoRemove: rep(['countryId'], ['totalUsers'], [R.cur], eventIs(G.remove), {limit: GEO}),
     });
     if (R.len === 1) out.hours = rep(['dateHour'], ['activeUsers'], [{startDate: R.prev.startDate, endDate: R.cur.endDate}]);
     return out;
