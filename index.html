@@ -307,7 +307,7 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
     <section class="grid" id="gameGrid">
       <div class="panel wide k-play" id="hoursPanel">
         <div class="ph"><h2>По часам</h2><span class="note">активные игроки</span></div>
-        <div class="legend"><span><i class="box" style="background:var(--k-play)"></i><span id="hCur"></span></span><span><i class="box" style="background:var(--faint)"></i><span id="hPrev"></span></span></div>
+        <div class="legend"><span><i style="background:var(--k-play)"></i><span id="hCur"></span></span><span><i class="dash"></i><span id="hPrev"></span></span></div>
         <div class="chart" id="hours"></div>
       </div>
       <div class="panel wide k-play">
@@ -898,10 +898,11 @@ function renderGame(d) {
     const cur = d.cur_days[0], prev = d.prev_days[0], t = new Array(24).fill(null), y = new Array(24).fill(0);
     d.hours.forEach(r => { const day = r.dateHour.slice(0, 8), h = +r.dateHour.slice(8); if (day === cur) t[h] = num(r.activeUsers); else if (day === prev) y[h] = num(r.activeUsers); });
     const last = cur === d.today ? d.hour : 23;
-    for (let h = 0; h <= last; h++) if (t[h] == null) t[h] = 0;
+    // hours still ahead: a few phones with a wrong clock send them
+    for (let h = 0; h < 24; h++) t[h] = h <= last ? t[h] || 0 : null;
     const labels = t.map((_, h) => String(h).padStart(2, '0') + ':00');
     $('hCur').textContent = P.where; $('hPrev').textContent = P.prev;
-    $('hours').innerHTML = lineChart(labels, [{name: P.prev, color: 'var(--faint)', values: y, type: 'bar'}, {name: P.where, color: 'var(--k-play)', values: t, type: 'bar'}], {barW: .7});
+    $('hours').innerHTML = lineChart(labels, [{name: P.prev, values: y, type: 'dash'}, {name: P.where, color: 'var(--k-play)', values: t, type: 'area'}]);
   }
 
   // per day: a column of returning + new players; the previous period is in the tooltip
