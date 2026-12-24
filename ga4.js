@@ -9,11 +9,13 @@
 // When GA4 still says 429, the last saved copy is shown instead of an error.
 (function () {
   const CFG = window.GAME_PULSE;
-  const SCOPE = 'https://www.googleapis.com/auth/analytics.readonly';
+  // The e-mail is only kept in this browser and given back to Google as a hint,
+  // so renewing the session doesn't ask which account to use.
+  const SCOPE = 'https://www.googleapis.com/auth/analytics.readonly https://www.googleapis.com/auth/userinfo.email';
   const DATA = 'https://analyticsdata.googleapis.com/v1beta/properties/';
   const ADMIN = 'https://analyticsadmin.googleapis.com/v1beta/';
-  const TOKEN_KEY = 'gp.token';
-  const TTL = Object.assign({realtime: 60, today: 600, past: 3600, retention: 21600, removers: 1800}, CFG.cache || {});
+  const TOKEN_KEY = 'gp.token', HINT_KEY = 'gp.hint';
+  const TTL = Object.assign({realtime: 60, today: 600, past: 3600, retention: 21600, churn: 3600}, CFG.cache || {});
 
   class NeedLogin extends Error {}
 
@@ -21,10 +23,22 @@
 
   let token = null, tokenExp = 0, tokenClient = null, waiting = null;
 
-  try {
-    const t = JSON.parse(sessionStorage.getItem(TOKEN_KEY) || 'null');
-    if (t && t.exp > Date.now()) { token = t.value; tokenExp = t.exp; }
-  } catch { /* storage blocked - sign in again */ }
+  const ls = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+    del(k) { try { localStorage.removeItem(k); } catch {} },
+  };
+
+  // The token lives in localStorage: it survives closing the tab and is shared
+  // by all open tabs. Google makes it valid for an hour.
+  function readToken() {
+    try {
+      const t = JSON.parse(ls.get(TOKEN_KEY) || 'null');
+      if (t && t.exp > Date.now() && t.exp > tokenExp) { token = t.value; tokenExp = t.exp; }
+    } catch { /* broken entry - sign in again */ }
+  }
+  readToken();
+  addEventListener('storage', e => { if (e.key === TOKEN_KEY) readToken(); });
 
   function gisReady() {
     return new Promise(resolve => {
@@ -43,7 +57,8 @@
         token = resp.access_token;
         // Renew a minute early so a request never goes out with a dying token.
         tokenExp = Date.now() + (Number(resp.expires_in) - 60) * 1000;
-        try { sessionStorage.setItem(TOKEN_KEY, JSON.stringify({value: token, exp: tokenExp})); } catch {}
+        ls.set(TOKEN_KEY, JSON.stringify({value: token, exp: tokenExp}));
+        rememberAccount();
         settle(null, token);
       },
       error_callback: err => settle(new NeedLogin(err.type || 'login failed')),
@@ -55,21 +70,38 @@
     if (w) err ? w.reject(err) : w.resolve(value);
   }
 
-  // Must be called from a click: the browser blocks the Google popup otherwise.
+  async function rememberAccount() {
+    if (ls.get(HINT_KEY)) return;
+    try {
+      const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {headers: {Authorization: 'Bearer ' + token}});
+      const j = r.ok ? await r.json() : {};
+      if (j.email) ls.set(HINT_KEY, j.email);
+    } catch { /* only a hint */ }
+  }
+
+  // Opens Google's popup. After the first consent it closes by itself. Outside
+  // a click the browser blocks it unless popups are allowed for this site.
   function signIn() {
-    if (!tokenClient) return Promise.reject(new NeedLogin('Google sign-in is still loading'));
+    if (!tokenClient) return Promise.reject(new NeedLogin('Вход Google ещё загружается, попробуй через секунду'));
     return new Promise((resolve, reject) => {
+      settle(new NeedLogin('replaced by a newer sign-in'));
       waiting = {resolve, reject};
-      tokenClient.requestAccessToken({prompt: token ? '' : undefined});
+      const hint = ls.get(HINT_KEY);
+      tokenClient.requestAccessToken(Object.assign({prompt: ''}, hint ? {login_hint: hint} : {}));
     });
   }
 
+  // Only the "sign out" button: revoking makes Google ask for consent again.
   function signOut() {
     if (token && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(token, () => {});
-    token = null; tokenExp = 0;
-    try { sessionStorage.removeItem(TOKEN_KEY); } catch {}
+    dropToken();
+    ls.del(HINT_KEY);
+    clearCache();
   }
+  function dropToken() { token = null; tokenExp = 0; ls.del(TOKEN_KEY); }
 
+  // Less than 10 minutes left (or none): time to renew.
+  const expiring = () => tokenExp - Date.now() < 10 * 60e3;
   const signedIn = () => !!token && Date.now() < tokenExp;
 
   async function call(url, body) {
@@ -79,7 +111,7 @@
       headers: Object.assign({Authorization: 'Bearer ' + token}, body ? {'Content-Type': 'application/json'} : {}),
       body: body ? JSON.stringify(body) : undefined,
     });
-    if (r.status === 401) { signOut(); throw new NeedLogin('session expired'); }
+    if (r.status === 401) { dropToken(); throw new NeedLogin('session expired'); }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(`HTTP ${r.status}: ${(j.error && j.error.message) || r.statusText}`);
     return j;
@@ -222,6 +254,10 @@
       // quota / network trouble: the last good copy beats an error, however old
       if (hit) { const v = view(hit, true); v._error = Object.values(res).find(r => r && r.error).error; return v; }
       return Object.assign({}, expandAll(res), {_at: Date.now(), _error: Object.values(res).find(r => r && r.error).error});
+    }).catch(e => {
+      // the session ran out: keep showing the saved copy until it is renewed
+      if (e instanceof NeedLogin && hit) return view(hit, true);
+      throw e;
     }).finally(() => inflight.delete(ck));
     inflight.set(ck, p);
     return p;
@@ -249,7 +285,7 @@
     // a game added to config.js titles refreshes the list at once
     const known = hit ? new Set(hit.d.map(p => p.id)) : null;
     const fresh = hit && ((window.GAME_PULSE || {}).titles || []).every(t => known.has(t[0]));
-    if (fresh && Date.now() - hit.at < 24 * 3600e3) return hit.d;
+    if (hit && !signedIn() || fresh && Date.now() - hit.at < 24 * 3600e3) return hit.d;
     const resp = await call(ADMIN + 'accountSummaries?pageSize=200');
     const props = [];
     (resp.accountSummaries || []).forEach(acc => (acc.propertySummaries || []).forEach(p =>
@@ -263,7 +299,7 @@
     if (hit) return hit.d;
     let tz = '';
     try { tz = (await call(ADMIN + 'properties/' + prop)).timeZone || ''; }
-    catch (e) { if (e instanceof NeedLogin) throw e; return ''; }
+    catch { return ''; }
     writeCache(ck, {at: Date.now(), d: tz}, true);
     return tz;
   }
@@ -339,7 +375,7 @@
   async function overview(propIds, period, force) {
     const one = async prop => {
       try { return [prop, await group(prop, 'o:' + period, baseReports(period), 'runReport', {ttl: ttlFor(period), force})]; }
-      catch (e) { if (e instanceof NeedLogin) throw e; return [prop, {_error: e.message}]; }
+      catch (e) { return [prop, {_error: e.message}]; }
     };
     const games = Object.fromEntries(await Promise.all(propIds.map(one)));
     const tz = propIds.length ? await timeZone(propIds[0]) : '';
@@ -349,7 +385,8 @@
   // Realtime: kept in memory only (a minute old is already stale).
   function realtime(prop, withMinutes, force) {
     const rt = (d, m) => withFilter({dimensions: dims(d), metrics: dims(m)}, true);
-    const reports = {now: rt([], ['activeUsers'])};
+    // countries: who is playing where, for the map
+    const reports = {now: rt([], ['activeUsers']), countries: rt(['countryId'], ['activeUsers'])};
     if (withMinutes) reports.minutes = rt(['minutesAgo'], ['activeUsers']);
     return group(prop, withMinutes ? 'rt+' : 'rt', reports, 'runRealtimeReport', {ttl: TTL.realtime, persist: false, kind: 'rt', force});
   }
@@ -377,35 +414,20 @@
   async function retentionAll(propIds) {
     return Object.fromEntries(await Promise.all(propIds.map(async id => {
       try { return [id, await retention(id)]; }
-      catch (e) { if (e instanceof NeedLogin) throw e; return [id, {error: e.message}]; }
+      catch (e) { return [id, {error: e.message}]; }
     })));
   }
 
-  // Who removed the game and what they did before: the last 40 removals of the
-  // period, then their events and play time since their first session (up to
-  // 90 days back). GA4 has no player id; a player is country + city + phone + Android.
-  const PKEY = ['countryId', 'cityId', 'deviceModel', 'operatingSystemVersion'];
-  const REMOVERS = 40;
-  async function removers(prop, period, force) {
-    const R = ranges(period), ttl = TTL.removers;
-    const a = await group(prop, 'rmA:' + period, {list: rep(PKEY.concat(['firstSessionDate', 'dateHourMinute']), ['eventCount'], [R.cur],
-      eventIs(G.remove), {limit: REMOVERS, orderBys: [{dimension: {dimensionName: 'dateHourMinute'}, desc: true}]})}, 'runReport', {ttl, force});
-    const list = Array.isArray(a.list) ? a.list : [];
-    if (!list.length) return {list: a.list, steps: [], time: [], _stale: a._stale, _error: a._error};
-    const first = list.map(r => r.firstSessionDate).filter(s => /^\d{8}$/.test(s)).sort()[0];
-    const start = first ? first.slice(0, 4) + '-' + first.slice(4, 6) + '-' + first.slice(6, 8) : R.cur.startDate;
-    const cap = new Date(Date.now() - 89 * 864e5).toISOString().slice(0, 10);
-    const dr = [{startDate: start < cap ? cap : start, endDate: R.cur.endDate}];
-    const who = {orGroup: {expressions: list.map(p => ({andGroup: {expressions:
-      PKEY.map(k => ({filter: {fieldName: k, stringFilter: {value: p[k] || ''}}}))}}))}};
-    const hidden = {notExpression: eventIn(CFG.hiddenEvents || [])};
-    // the key of this list, so a new removal makes a new cache entry
-    const sig = list.map(r => r.dateHourMinute + r.deviceModel).join('').length + ':' + (list[0].dateHourMinute || '');
-    const b = await group(prop, 'rmB:' + period + ':' + sig, {
-      steps: rep(PKEY.concat(['eventName', 'dateHourMinute']), ['eventCount'], dr, {andGroup: {expressions: [who, hidden]}}, {limit: 25000}),
-      time: rep(PKEY, ['userEngagementDuration', 'sessions'], dr, who, {limit: 1000}),
-    }, 'runReport', {ttl});
-    return {list, steps: b.steps, time: b.time, _stale: a._stale || b._stale, _error: a._error || b._error};
+  // Who removes the game more often: players who installed and who removed it by
+  // game version, country, phone brand and Android version. A day is too short
+  // to compare rates, so 1-day periods look at the last 7 days.
+  function churn(prop, period, force) {
+    const p = ranges(period).len === 1 ? 'd7' : period, dr = [ranges(p).cur];
+    const by = (dim, more) => rep([dim, 'eventName'], ['totalUsers'], dr, eventIn([G.install, G.remove].concat(more || [])), {limit: 5000});
+    return group(prop, 'churn:' + p, {
+      version: by('appVersion', G.crash.concat(['session_start'])), country: by('countryId'),
+      brand: by('mobileDeviceBranding'), android: by('operatingSystemVersion'),
+    }, 'runReport', {ttl: TTL.churn, force}).then(d => Object.assign(d, {period: p}));
   }
 
   // Lowest hourly tokens left over the properties seen.
@@ -414,7 +436,12 @@
     return v.length ? Math.min(...v) : null;
   }
 
-  window.GA4 = {NeedLogin, initAuth, signIn, signOut, signedIn, properties, timeZone, game, overview,
-                realtime, realtimeAll, retention, retentionAll, removers, quotaLeft, PKEY, PERIODS,
-                clearCache: () => { mem.clear(); pruneCache(); }};
+  // Everything saved from GA4 in this browser.
+  function clearCache() {
+    mem.clear();
+    try { Object.keys(localStorage).filter(k => k.startsWith(LS)).forEach(k => localStorage.removeItem(k)); } catch {}
+  }
+
+  window.GA4 = {NeedLogin, initAuth, signIn, signOut, signedIn, expiring, hasSaved: () => !!readCache('props'), properties, timeZone, game, overview,
+                realtime, realtimeAll, retention, retentionAll, churn, quotaLeft, PERIODS};
 })();

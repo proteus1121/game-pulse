@@ -5,17 +5,18 @@ the page signs in with Google (read-only `analytics.readonly`) and queries
 the GA4 Data API and Admin API straight from the browser. Every GA4 property
 the signed-in account can read shows up as a tab.
 
-- "Все игры" (first tab): who is playing now in every game, totals for the
-  period (players per day, new, time in game, ads, purchases, review asks,
-  removals) against the previous period, a table of games side by side
-  (with day-1 / day-7 retention), players per day stacked by game and the
-  top countries of all games together.
-- A game tab: playing now (by minute), the same tiles, players per day (with
-  the previous period dashed), time in game per player, the top countries
-  (players, new, time, removals), ads by type, purchases,
-  reviews, how fast players leave (days from install to removal, retention
-  curve, dropped runs, crashes) and why: the last 40 players who removed the
-  game, with their play time, ads seen and the last things they did.
+- Both kinds of tab open with who is playing now: a world map with day and
+  night, players by country and the local time there (`world.js`; a country is
+  placed at its main city, so all of Russia is on Moscow time).
+- "Все игры" (first tab): totals for the period (players per day, new, time in
+  game, ads, purchases, review asks, removals) against the previous period, a
+  table of games side by side (with day-1 / day-7 retention), players per day
+  stacked by game and the top countries of all games together.
+- A game tab: the same tiles, players per day (returning + new in one column),
+  time in game per player, ads by type, purchases, reviews, the top countries,
+  how fast players leave (days from install to removal, retention curve,
+  dropped runs, crashes) and where they remove the game more often than usual:
+  by game version, country, phone brand and Android version.
 - Periods: today, yesterday, 7 / 30 days, 3 / 6 months, a year. Longer than
   120 days is drawn by week (average per day).
 - Only the events in `config.js > groups` are counted; `config.js > events`
@@ -52,6 +53,7 @@ Local run: `python -m http.server 8000`, then open http://localhost:8000/.
 - Filters (developer's country, Play pre-launch robots) live in `config.js`.
 - A game that starts sending a new ad / purchase / review event: add it to
   `config.js > groups`.
-- A Google token lasts an hour; after that the page shows "Войти снова".
-  With the consent screen in Testing mode Google may also ask to sign in
-  again after 7 days.
+- A Google token lasts an hour and only a server could renew it silently. The
+  page keeps it in localStorage and renews it through Google's popup, which
+  closes by itself: on any click, or without one if popups are allowed for the
+  site in the browser. Until then the saved data stays on screen.

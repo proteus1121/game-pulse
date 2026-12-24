@@ -50,10 +50,6 @@ window.GAME_PULSE = {
     crash: ['app_crash', 'app_anr', 'app_exception'],
   },
 
-  // GA4's automatic events: never shown as a player's "last action".
-  hiddenEvents: ['screen_view', 'user_engagement', 'app_clear_data', 'os_update', 'firebase_campaign',
-    'notification_receive', 'notification_dismiss', '(not set)', ''],
-
   // What each event means, shown next to its name. Unknown events show the bare name.
   events: {
     first_open: 'Установил и открыл игру',
@@ -281,5 +277,5 @@ window.GAME_PULSE = {
 
   // Cache lifetimes (seconds). Reports are also kept in localStorage, so a
   // page reload costs no GA4 quota. GA4 itself lags 1-3 hours behind.
-  cache: {realtime: 60, today: 600, past: 3600, retention: 6 * 3600, removers: 1800},
+  cache: {realtime: 60, today: 600, past: 3600, retention: 6 * 3600, churn: 3600},
 };
