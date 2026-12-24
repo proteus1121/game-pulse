@@ -7,6 +7,9 @@ window.GAME_PULSE = {
   // GitHub Pages origin, e.g. https://<login>.github.io
   clientId: '380825317265-tiffv9an6h027f8mionv4c1hsh0kuusn.apps.googleusercontent.com',
 
+  // Our server (server/README in README.md): sign-in, GA4, the AI's texts.
+  api: 'https://game-pulse.capzelyonyy.workers.dev',
+
   // Countries to hide entirely (none: Ukraine has real players too).
   excludeCountries: [],
   // Google Play pre-launch robots, emulators and the developer's own phone

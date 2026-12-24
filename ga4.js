@@ -1,6 +1,6 @@
-// GA4 access straight from the browser: Google Identity Services token for
-// analytics.readonly, then the Data API (reports + realtime) and the Admin
-// API (property list, time zone).
+// GA4 through our own small server (server/, Cloudflare Workers): it signs the
+// owner in once with Google, then reads the Data API (reports + realtime) and
+// the Admin API (property list, time zone) itself.
 //
 // Quota: GA4 gives each property ~14 000 tokens per hour for this Cloud project.
 // Every report here is small (one or two dimensions, day grain), costs 1-2
@@ -9,36 +9,26 @@
 // When GA4 still says 429, the last saved copy is shown instead of an error.
 (function () {
   const CFG = window.GAME_PULSE;
-  // The e-mail is only kept in this browser and given back to Google as a hint,
-  // so renewing the session doesn't ask which account to use.
-  const SCOPE = 'https://www.googleapis.com/auth/analytics.readonly https://www.googleapis.com/auth/userinfo.email';
-  const DATA = 'https://analyticsdata.googleapis.com/v1beta/properties/';
-  const ADMIN = 'https://analyticsadmin.googleapis.com/v1beta/';
-  const TOKEN_KEY = 'gp.token', HINT_KEY = 'gp.hint';
+  const SCOPE = 'openid email';   // only who you are; GA4 is read by the server
+  const API = CFG.api, DATA = API + '/ga/properties/', ADMIN = API + '/ga/';
+  const SESSION_KEY = 'gp.session';
   const TTL = Object.assign({realtime: 60, today: 600, past: 3600, retention: 21600, churn: 3600}, CFG.cache || {});
 
   class NeedLogin extends Error {}
 
   // ------------------------------------------------------------ auth
 
-  let token = null, tokenExp = 0, tokenClient = null, waiting = null;
-
+  let tokenClient = null, waiting = null;
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch {} },
     del(k) { try { localStorage.removeItem(k); } catch {} },
   };
-
-  // The token lives in localStorage: it survives closing the tab and is shared
-  // by all open tabs. Google makes it valid for an hour.
-  function readToken() {
-    try {
-      const t = JSON.parse(ls.get(TOKEN_KEY) || 'null');
-      if (t && t.exp > Date.now() && t.exp > tokenExp) { token = t.value; tokenExp = t.exp; }
-    } catch { /* broken entry - sign in again */ }
-  }
-  readToken();
-  addEventListener('storage', e => { if (e.key === TOKEN_KEY) readToken(); });
+  // Our server's session: 180 days, prolonged by itself while the page is used.
+  let session = ls.get(SESSION_KEY);
+  ls.del('gp.token'); ls.del('gp.hint');   // from before the server
+  addEventListener('storage', e => { if (e.key === SESSION_KEY) session = e.newValue; });
+  const setSession = s => { session = s; s ? ls.set(SESSION_KEY, s) : ls.del(SESSION_KEY); };
 
   function gisReady() {
     return new Promise(resolve => {
@@ -52,15 +42,7 @@
     tokenClient = google.accounts.oauth2.initTokenClient({
       client_id: CFG.clientId,
       scope: SCOPE,
-      callback: resp => {
-        if (resp.error) return settle(new NeedLogin(resp.error_description || resp.error));
-        token = resp.access_token;
-        // Renew a minute early so a request never goes out with a dying token.
-        tokenExp = Date.now() + (Number(resp.expires_in) - 60) * 1000;
-        ls.set(TOKEN_KEY, JSON.stringify({value: token, exp: tokenExp}));
-        rememberAccount();
-        settle(null, token);
-      },
+      callback: resp => resp.error ? settle(new NeedLogin(resp.error_description || resp.error)) : settle(null, resp.access_token),
       error_callback: err => settle(new NeedLogin(err.type || 'login failed')),
     });
   }
@@ -70,52 +52,41 @@
     if (w) err ? w.reject(err) : w.resolve(value);
   }
 
-  async function rememberAccount() {
-    if (ls.get(HINT_KEY)) return;
-    try {
-      const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {headers: {Authorization: 'Bearer ' + token}});
-      const j = r.ok ? await r.json() : {};
-      if (j.email) ls.set(HINT_KEY, j.email);
-    } catch { /* only a hint */ }
-  }
-
-  // Opens Google's popup. After the first consent it closes by itself. Outside
-  // a click the browser blocks it unless popups are allowed for this site.
-  function signIn() {
-    if (!tokenClient) return Promise.reject(new NeedLogin('Вход Google ещё загружается, попробуй через секунду'));
-    return new Promise((resolve, reject) => {
+  // Must be called from a click: the browser blocks the Google popup otherwise.
+  async function signIn() {
+    if (!tokenClient) throw new NeedLogin('Вход Google ещё загружается, попробуй через секунду');
+    const token = await new Promise((resolve, reject) => {
       settle(new NeedLogin('replaced by a newer sign-in'));
       waiting = {resolve, reject};
-      const hint = ls.get(HINT_KEY);
-      tokenClient.requestAccessToken(Object.assign({prompt: ''}, hint ? {login_hint: hint} : {}));
+      tokenClient.requestAccessToken({prompt: ''});
     });
+    const r = await fetch(API + '/login', {method: 'POST', body: JSON.stringify({token})});
+    const j = await r.json().catch(() => ({}));
+    if (!j.session) throw new NeedLogin(j.error && (j.error.message || j.error) || 'Сервер не ответил');
+    setSession(j.session);
   }
 
-  // Only the "sign out" button: revoking makes Google ask for consent again.
-  function signOut() {
-    if (token && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(token, () => {});
-    dropToken();
-    ls.del(HINT_KEY);
-    clearCache();
-  }
-  function dropToken() { token = null; tokenExp = 0; ls.del(TOKEN_KEY); }
-
-  // Less than 10 minutes left (or none): time to renew.
-  const expiring = () => tokenExp - Date.now() < 10 * 60e3;
-  const signedIn = () => !!token && Date.now() < tokenExp;
+  function signOut() { setSession(null); clearCache(); }
+  const signedIn = () => !!session;
 
   async function call(url, body) {
     if (!signedIn()) throw new NeedLogin('session expired');
     const r = await fetch(url, {
       method: body ? 'POST' : 'GET',
-      headers: Object.assign({Authorization: 'Bearer ' + token}, body ? {'Content-Type': 'application/json'} : {}),
+      headers: Object.assign({Authorization: 'Bearer ' + session}, body ? {'Content-Type': 'application/json'} : {}),
       body: body ? JSON.stringify(body) : undefined,
     });
-    if (r.status === 401) { dropToken(); throw new NeedLogin('session expired'); }
+    if (r.status === 401) { setSession(null); throw new NeedLogin('session expired'); }
+    const next = r.headers.get('X-Session');
+    if (next) setSession(next);
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(`HTTP ${r.status}: ${(j.error && j.error.message) || r.statusText}`);
     return j;
   }
+
+  // The AI's daily texts about removals: {property id: text}; ask() writes a fresh one (at most hourly).
+  const aiTexts = async ids => Object.fromEntries((await call(API + '/ai?ids=' + ids.join(','))).map(x => [x.id, x]));
+  const aiAsk = id => call(API + '/ai/' + id, {});
 
   // Compact rows: {h: column names, r: [[values]]} - half the size in localStorage.
   // With two date ranges GA4 adds a dateRange column itself (values 'cur' / 'prev').
@@ -286,7 +257,7 @@
     const known = hit ? new Set(hit.d.map(p => p.id)) : null;
     const fresh = hit && ((window.GAME_PULSE || {}).titles || []).every(t => known.has(t[0]));
     if (hit && !signedIn() || fresh && Date.now() - hit.at < 24 * 3600e3) return hit.d;
-    const resp = await call(ADMIN + 'accountSummaries?pageSize=200');
+    const resp = await call(ADMIN + 'accountSummaries');
     const props = [];
     (resp.accountSummaries || []).forEach(acc => (acc.propertySummaries || []).forEach(p =>
       props.push({id: p.property.split('/').pop(), name: p.displayName || '', account: acc.displayName || ''})));
@@ -442,6 +413,6 @@
     try { Object.keys(localStorage).filter(k => k.startsWith(LS)).forEach(k => localStorage.removeItem(k)); } catch {}
   }
 
-  window.GA4 = {NeedLogin, initAuth, signIn, signOut, signedIn, expiring, hasSaved: () => !!readCache('props'), properties, timeZone, game, overview,
+  window.GA4 = {NeedLogin, initAuth, signIn, signOut, signedIn, aiTexts, aiAsk, hasSaved: () => !!readCache('props'), properties, timeZone, game, overview,
                 realtime, realtimeAll, retention, retentionAll, churn, quotaLeft, PERIODS};
 })();

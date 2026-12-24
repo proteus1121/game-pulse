@@ -182,6 +182,17 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
 .churn td { padding: 6px 8px; } .churn th { padding: 6px 8px; }
 .churn td:first-child { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
 
+/* ---------- AI texts */
+.ai { border-left: 3px solid var(--k-review); }
+.ai .sum { font-size: 16px; font-weight: 500; margin: 0 0 16px; line-height: 1.5; max-width: 90ch; }
+.ai .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px 28px; }
+.ai ul { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 8px; }
+.ai li small { color: var(--muted); display: block; font-size: 12px; }
+.ai .each { display: flex; flex-direction: column; }
+.ai .each button { font: inherit; color: inherit; background: none; border: 0; border-top: 1px solid var(--line); padding: 10px 4px; cursor: pointer; text-align: left; display: grid; grid-template-columns: 170px 1fr; gap: 6px 14px; }
+.ai .each button:hover { background: var(--accent-soft); }
+@media (max-width: 760px) { .ai .each button { grid-template-columns: 1fr; } }
+
 /* ---------- live map */
 .livemap { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 20px; }
 .map { position: relative; border-radius: 12px; overflow: hidden; background: var(--sea); border: 1px solid var(--line); align-self: start; }
@@ -241,14 +252,14 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
 
   <section class="panel signin" id="signin">
     <h2>Вход</h2>
-    <p>Дашборд читает Google Analytics от имени твоего Google-аккаунта, только на чтение.</p>
+    <p>Google подтверждает, кто ты, один раз. Дальше страница помнит вход полгода и продлевает его сама.</p>
     <button class="primary" id="signinBtn" type="button">Войти через Google</button>
     <p class="err" id="signinErr" hidden></p>
   </section>
 
   <div class="banner" id="expired" hidden>
-    <span>Показаны сохранённые данные. Вход Google обновится сам при первом клике по странице. Чтобы он обновлялся и без клика, разреши этому сайту всплывающие окна в Chrome.</span>
-    <button class="primary" id="reloginBtn" type="button">Обновить вход</button>
+    <span>Показаны сохранённые данные. Чтобы они обновлялись, войди снова.</span>
+    <button class="primary" id="reloginBtn" type="button">Войти</button>
   </div>
   <div class="banner" id="quotaBanner" hidden><span id="quotaText"></span></div>
 
@@ -267,6 +278,11 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
     </section>
 
     <div class="tiles" id="tiles"></div>
+
+    <section class="panel ai" id="ai">
+      <div class="ph"><h2>Почему удаляют</h2><span class="note" id="aiNote"></span><button class="ghost" id="aiAsk" type="button">Написать заново</button></div>
+      <div id="aiBody"></div>
+    </section>
 
     <!-- all games -->
     <section class="grid" id="ovGrid">
@@ -442,7 +458,7 @@ function select(id) {
   current = id; store('gp.property', id); renderTabs(lastRtAll);
   $('ovGrid').hidden = id !== ALL; $('gameGrid').hidden = id === ALL;
   $('rtSide').innerHTML = ''; $('rtTotal').textContent = '–';
-  loadRealtime(); loadReports();
+  renderAI(); loadRealtime(); loadReports();
 }
 
 // ---------------------------------------------------------------- tooltip
@@ -702,6 +718,40 @@ async function loadRealtime(force) {
   } catch (e) { fail(e); }
   setStatus();
 }
+
+// ---------------------------------------------------------------- AI texts
+
+let ai = {}, aiBusy = '', aiErr = '';
+async function loadAI() {
+  try { ai = await GA4.aiTexts(props.map(p => p.id)); aiErr = ''; } catch (e) { aiErr = e.message; }
+  renderAI();
+}
+function renderAI() {
+  const all = current === ALL, a = ai[current], pc = v => Math.round(v * 100) + '%';
+  const when = t => new Date(t).toLocaleString('ru-RU', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
+  $('aiAsk').hidden = all || !GA4.signedIn();
+  $('aiAsk').disabled = !!aiBusy; $('aiAsk').textContent = aiBusy ? 'Пишет, до минуты…' : a ? 'Написать заново' : 'Написать сейчас';
+  if (all) {
+    const list = props.filter(p => ai[p.id] && ai[p.id].summary);
+    $('aiNote').textContent = 'ИИ пишет раз в день, нажми на игру — откроются подробности';
+    $('aiBody').innerHTML = list.length ? `<div class="each">${list.map(p => `<button type="button" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><span>${esc(ai[p.id].summary)}</span></button>`).join('')}</div>`
+      : `<div class="empty">${aiErr ? 'Не удалось загрузить: ' + esc(aiErr) : 'Текстов пока нет: ИИ пишет их каждое утро.'}</div>`;
+    $('aiBody').querySelectorAll('button').forEach(b => b.onclick = () => { select(b.dataset.id); scrollTo(0, 0); });
+    return;
+  }
+  $('aiNote').textContent = a ? `ИИ, ${when(a.at)} · данные за ${a.days} дней` : '';
+  if (!a) { $('aiBody').innerHTML = `<div class="empty">${aiErr ? 'Не удалось загрузить: ' + esc(aiErr) : 'Текста пока нет: ИИ пишет его каждое утро.'}</div>`; return; }
+  if (a.few) { $('aiBody').innerHTML = `<div class="empty">Мало данных: ${fmt(a.installs)} ${plural(a.installs, 'установка', 'установки', 'установок')} за ${a.days} дней. Для выводов нужно хотя бы 30.</div>`; return; }
+  const col = (t, items) => items.length ? `<div><h3>${t}</h3><ul>${items.map(x => `<li>${x}</li>`).join('')}</ul></div>` : '';
+  $('aiBody').innerHTML = `<p class="sum">${esc(a.summary)}</p><div class="cols">` +
+    col(`Кто удаляет чаще${a.rate == null ? '' : ` (в среднем ${pc(a.rate)})`}`, a.who.map(esc)) + col('Почему, предположительно', a.why.map(x => `${esc(x.text)}<small>уверенность: ${esc(x.sure)}</small>`)) + col('Что проверить', a.todo.map(esc)) + '</div>' +
+    `<p class="foot">${a.by === 'ai' ? 'Проценты посчитаны по GA4. Причины — догадки ИИ по этим цифрам: самих игроков никто не спрашивал.' : 'ИИ сегодня не справился с текстом, здесь только цифры.'}</p>`;
+}
+$('aiAsk').onclick = async () => {
+  const id = current; aiBusy = id; renderAI();
+  try { ai[id] = await GA4.aiAsk(id); aiErr = ''; } catch (e) { fail(e); aiErr = e.message; }
+  aiBusy = ''; renderAI();
+};
 
 let reportSeq = 0;
 // Without a session this still shows the saved copy.
@@ -985,44 +1035,34 @@ async function start() {
   $('app').hidden = false; $('row2').hidden = false; $('refresh').hidden = false; $('signout').hidden = false;
   try { props = orderProps(await GA4.properties()); }
   catch (e) {
-    fail(e); $('ovGrid').hidden = $('gameGrid').hidden = $('hero').hidden = true;
+    fail(e); $('ovGrid').hidden = $('gameGrid').hidden = $('hero').hidden = $('ai').hidden = true;
     $('tiles').innerHTML = `<div class="panel err wide">Не удалось получить список игр: ${esc(e.message)}. Нажми «Обновить».</div>`;
     return;
   }
-  $('hero').hidden = false; lastError = '';
+  $('hero').hidden = $('ai').hidden = false; lastError = '';
   const saved = store('gp.property');
   current = saved === ALL || props.some(p => p.id === saved) ? saved : ALL;
   const sp = store('gp.period'); if (PERIODS[sp]) period = sp;
-  renderPeriods(); select(current);
+  renderPeriods(); select(current); loadAI();
 }
 
-function renewed() { if (!props.length) return start(); setStatus(); loadRealtime(true); loadReports(); }
-let started = false, renewing = false, autoTried = 0;
+// signed in again on an open page
+function renewed() { lastError = ''; if (!props.length) return start(); setStatus(); loadRealtime(true); loadReports(); loadAI(); }
+let started = false;
 $('signinBtn').onclick = () => GA4.signIn().then(boot).catch(e => { $('signinErr').hidden = false; $('signinErr').textContent = e.message; });
-$('reloginBtn').onclick = e => { e.stopPropagation(); GA4.signIn().then(renewed).catch(fail); };
+$('reloginBtn').onclick = () => GA4.signIn().then(renewed).catch(e => { fail(e); lastError = e.message; setStatus(); });
 function boot() { started = true; return start(); }
-
-// Google gives a token for an hour and this page has no server to renew it, so
-// the popup that opens and closes by itself does. Any click may open it; without
-// a click it only works when the browser allows popups for this site.
-function renew(byClick) {
-  if (!started || renewing || document.hidden || !GA4.expiring()) return;
-  if (!byClick) { if (Date.now() - autoTried < 50 * 60e3) return; autoTried = Date.now(); }
-  renewing = true;
-  GA4.signIn().then(renewed, () => setStatus()).finally(() => { renewing = false; });
-}
-document.addEventListener('click', e => { if (!e.target.closest('#signout, #reloginBtn')) renew(true); });
 
 $('signout').onclick = () => { GA4.signOut(); location.reload(); };
 $('refresh').onclick = () => { if (!props.length) return start(); loadRealtime(true); loadReports(true); };
 
 // Timers only while the page is visible: a background tab costs no quota.
-setInterval(() => { if (!document.hidden) { renew(false); loadRealtime(); setStatus(); } }, RT_EVERY);
+setInterval(() => { if (!document.hidden) { loadRealtime(); setStatus(); } }, RT_EVERY);
 setInterval(() => { if (!document.hidden) loadReports(); }, REPORTS_EVERY);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && started) { renew(false); loadRealtime(); loadReports(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && started) { loadRealtime(); loadReports(); } });
 
-GA4.initAuth().then(() => renew(false)).catch(fail);
-// signed in before: open at once with the saved data, renew the session meanwhile
+GA4.initAuth().catch(fail);
+// signed in before: open at once, with the saved data if the session is over
 if (GA4.signedIn() || GA4.hasSaved()) boot();
 </script>
 </body>

@@ -1,10 +1,14 @@
 # Game Pulse
 
-Live GA4 dashboard for my Firebase games, hosted on GitHub Pages. No backend:
-the page signs in with Google (read-only `analytics.readonly`) and queries
-the GA4 Data API and Admin API straight from the browser. Every GA4 property
-the signed-in account can read shows up as a tab.
+Live GA4 dashboard for my Firebase games: a static page on GitHub Pages and a
+small server on Cloudflare Workers (`server/`, free plan). The page signs in with
+Google once; the server reads the GA4 Data API and Admin API as the read-only
+`ga4-reader` service account. Every GA4 property that account can read shows up
+as a tab.
 
+- "Почему удаляют": once a day a free Workers AI model explains the removals of
+  every game with at least 30 installs. All percentages are computed by the
+  server; a text with a number that isn't in the data is thrown away.
 - Both kinds of tab open with who is playing now: a world map with day and
   night, players by country and the local time there (`world.js`; a country is
   placed at its main city, so all of Russia is on Moscow time).
@@ -32,18 +36,21 @@ or a tab switch asks GA4 nothing. Timers run only while the page is visible.
 The header shows the tokens left; under 1 500 the page stops refreshing and
 shows the saved copy, and on a 429 it shows the last saved data instead of an error.
 
-Nothing in this repo is secret. The numbers are only visible to a Google
-account that has access to the GA4 properties.
+Nothing in this repo is secret: the service account key, the session secret and
+the list of allowed e-mails are secrets of the Worker.
 
 ## Setup
 
 1. Google Cloud console, project `booma-balls`:
    - APIs: *Google Analytics Data API* and *Google Analytics Admin API* enabled.
-   - *OAuth consent screen*: External, Testing; add yourself under Test users.
-   - *Credentials > Create credentials > OAuth client ID > Web application*.
-     Authorized JavaScript origins: `https://<login>.github.io` and, for local
-     testing, `http://localhost:8000`.
-2. Put the client ID into `config.js`.
+   - *Credentials > OAuth client ID > Web application*. Authorized JavaScript
+     origins: `https://<login>.github.io` and `http://localhost:8000`.
+   - `ga4-reader` service account with Viewer access to the GA4 properties.
+2. Server, in `server/`: `npx wrangler login`, `npx wrangler deploy`, then
+   `npx wrangler secret put` for `GA_KEY` (the service account's JSON key),
+   `SESSION_SECRET` (any long random string) and `ALLOWED_EMAILS` (comma
+   separated). Client ID, allowed origins and the AI model are in `wrangler.toml`.
+   The server's address goes to `config.js > api`. Tests: `npm test`.
 3. Repo settings > Pages > Deploy from branch `main`, folder `/ (root)`.
 
 Local run: `python -m http.server 8000`, then open http://localhost:8000/.
@@ -53,7 +60,7 @@ Local run: `python -m http.server 8000`, then open http://localhost:8000/.
 - Filters (developer's country, Play pre-launch robots) live in `config.js`.
 - A game that starts sending a new ad / purchase / review event: add it to
   `config.js > groups`.
-- A Google token lasts an hour and only a server could renew it silently. The
-  page keeps it in localStorage and renews it through Google's popup, which
-  closes by itself: on any click, or without one if popups are allowed for the
-  site in the browser. Until then the saved data stays on screen.
+- A session lasts 180 days and is prolonged while the page is used. Removing an
+  address from `ALLOWED_EMAILS` ends its sessions; changing `SESSION_SECRET` ends all.
+- The free plan has no billing: over a daily limit Cloudflare answers with an
+  error until midnight UTC. One AI text takes about 25 of the 10 000 daily neurons.

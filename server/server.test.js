@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {makeSession, readSession, login} from './src/auth.js';
+import {gaUrl, due} from './src/index.js';
+import {cut} from './src/facts.js';
+import {invented, parse, explain} from './src/ai.js';
+
+const env = {SESSION_SECRET: 'k', ALLOWED_EMAILS: 'Me@x.com, b@x.com', GOOGLE_CLIENT_ID: 'cid', MODEL: 'm'};
+const info = o => async () => new Response(JSON.stringify(o));
+
+test('session: valid, tampered, expired, address removed, renewal', async () => {
+  const s = await makeSession(env, 'me@x.com');
+  assert.deepEqual(await readSession(env, s), {email: 'me@x.com', renew: false});
+  assert.equal((await readSession(env, s, Date.now() + 100 * 864e5)).renew, true);
+  assert.equal(await readSession(env, s, Date.now() + 181 * 864e5), null);
+  assert.equal(await readSession(env, 'A' + s.slice(1)), null);
+  assert.equal(await readSession(env, ''), null);
+  assert.equal(await readSession({...env, SESSION_SECRET: 'z'}, s), null);
+  assert.equal(await readSession({...env, ALLOWED_EMAILS: 'b@x.com'}, s), null);
+});
+test('login: only our client id, only allowed and verified addresses', async () => {
+  const ok = {aud: 'cid', email: 'me@x.com', email_verified: 'true'};
+  assert.ok((await login(env, 't', info(ok))).session);
+  assert.ok((await login(env, 't', info({...ok, aud: 'other'}))).error);
+  assert.ok((await login(env, 't', info({...ok, email: 'evil@x.com'}))).error);
+  assert.ok((await login(env, 't', info({...ok, email_verified: 'false'}))).error);
+});
+test('GA4 proxy lets only reports through', () => {
+  assert.ok(gaUrl('POST', 'properties/1:runReport')); assert.ok(gaUrl('GET', 'properties/1'));
+  for (const [m, p] of [['POST', 'properties/1'], ['GET', 'properties/1:runReport'], ['POST', 'properties/1:batchRunReports'], ['GET', 'properties/1/../accounts'], ['DELETE', 'properties/1']]) assert.equal(gaUrl(m, p), null);
+});
+test('daily run: once a day, two tries at most', () => {
+  assert.equal(due(null, null, 100), true); assert.equal(due({at: 50}, {day: 0, n: 2}, 100), true);
+  assert.equal(due({at: 120}, null, 100), false);
+  assert.equal(due({at: 50}, {day: 100, n: 1}, 100), true); assert.equal(due({at: 50}, {day: 100, n: 2}, 100), false);
+});
+test('cut: significant differences only', () => {
+  const row = (v, e, n) => ({appVersion: v, eventName: e, totalUsers: String(n)});
+  const c = cut([row('1', 'first_open', 1000), row('1', 'app_remove', 700), row('2', 'first_open', 1000), row('2', 'app_remove', 300), row('3', 'first_open', 40), row('3', 'app_remove', 22), row('(other)', 'first_open', 9)], 'appVersion');
+  assert.deepEqual(c.map(o => [o.raw, o.sure]), [['1', true], ['2', true], ['3', false]]);
+});
+test('AI text: invented numbers are caught, then the plain text is used', async () => {
+  const facts = {a: '69% из 2198', v: '0.15.2'};
+  assert.deepEqual(invented({s: 'Версия 0.15.2: 69% из 2 198'}, facts), []);
+  assert.deepEqual(invented({s: '70% и 0.15.3'}, facts), ['70%', '70', '0.15.3']);
+  assert.deepEqual(invented({s: 'на 6% больше'}, {a: '67%', b: '61%', c: 6}), ['6%']);
+  const d = {facts, rate: .69, prevRate: null, odd: []}, good = {summary: 'Удаляют 69%', why: [{text: 'x', sure: 'средняя'}]};
+  let n = 0; const run = answers => ({...env, AI: {run: async () => ({response: answers[n++]})}});
+  assert.equal((await explain(run(['{"summary":"80%","why":[{"text":"x"}]}', '```json\n' + JSON.stringify(good) + '\n```']), 'g', d)).by, 'ai');
+  n = 0; const r = await explain(run(['bad', '{"summary":"80%","why":[{"text":"x"}]}']), 'g', d);
+  assert.equal(r.by, 'rules'); assert.match(r.summary, /69%/);
+  assert.equal(parse({choices: [{message: {content: JSON.stringify(good)}}]}).why[0].sure, 'средняя');
+});

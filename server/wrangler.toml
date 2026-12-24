@@ -1,0 +1,23 @@
+# Game Pulse server (Cloudflare Workers, free plan). Setup: see README.md > Server.
+name = "game-pulse"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Every 5 minutes from 03:00 to 05:55 UTC; each run handles one game, so a run stays small.
+[triggers]
+crons = ["*/5 3-5 * * *"]
+
+[ai]
+binding = "AI"
+
+[[kv_namespaces]]
+binding = "KV"
+id = "8a2553fe4b754b3c867ff096a0e90df2"
+
+[vars]
+GOOGLE_CLIENT_ID = "380825317265-tiffv9an6h027f8mionv4c1hsh0kuusn.apps.googleusercontent.com"
+ORIGINS = "https://proteus1121.github.io,http://localhost:8000"
+MODEL = "@cf/google/gemma-4-26b-a4b-it"
+
+# Secrets (wrangler secret put): GA_KEY (service account JSON), SESSION_SECRET, ALLOWED_EMAILS
