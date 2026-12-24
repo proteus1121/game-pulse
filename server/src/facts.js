@@ -21,43 +21,63 @@ const body = (dims, metrics, dr, filter, more) => Object.assign({dateRanges: dr,
 
 // Row limits are tight on purpose: the free plan gives a run 10 ms of CPU, and
 // most of it goes to parsing GA4's answers.
-// run: (reportBody) => rows as objects
-export async function collect(run) {
+// Of those who installed on these days, how many removed the game that day or the
+// next one: the same people above and below the line. The days end two days ago,
+// so that everybody has had the full time.
+export function cohortDays(today, days) {
+  const iso = k => new Date(Date.parse(today) - k * 864e5).toISOString().slice(0, 10);
+  return {cur: {startDate: iso(days + 1), endDate: iso(2)}, prev: {startDate: iso(2 * days + 1), endDate: iso(days + 2)}};
+}
+function cohort(names, range, dims, filter, more) {
+  const b = body(['cohort', 'cohortNthDay', ...dims, 'eventName'], ['totalUsers'], null, filter, Object.assign({cohortSpec: {
+    cohorts: names.map(name => ({name, dimension: 'firstSessionDate', dateRange: range[name]})), cohortsRange: {granularity: 'DAILY', startOffset: 0, endOffset: 1}}}, more));
+  delete b.dateRanges;   // not allowed together with cohorts
+  return b;
+}
+
+// run: (reportBody) => rows as objects; today: YYYY-MM-DD in the property's time zone
+export async function collect(run, today) {
   for (const days of [7, 28]) {
     const cur = {startDate: `${days - 1}daysAgo`, endDate: 'today', name: 'cur'};
     const prev = {startDate: `${2 * days - 1}daysAgo`, endDate: `${days}daysAgo`, name: 'prev'};
-    const by = (dim, more) => run(body([dim, 'eventName'], ['totalUsers'], [cur], and(events([G.install, G.remove, ...(more || [])])), {limit: 250, orderBys: [{metric: {metricName: 'totalUsers'}, desc: true}]}));
-    const totals = await run(body(['eventName'], ['totalUsers', 'eventCount'], [cur, prev], and(events([G.install, G.remove, 'session_start', ...G.quit, ...G.crash]))));
+    const range = cohortDays(today, days), ir = and(events([G.install, G.remove]));
+    const by = dim => run(cohort(['cur'], range, [dim], ir, {limit: 250, orderBys: [{metric: {metricName: 'totalUsers'}, desc: true}]}));
+    const [totals, co] = await Promise.all([run(body(['eventName'], ['totalUsers', 'eventCount'], [cur, prev], and(events(['session_start', ...G.quit, ...G.crash])))), run(cohort(['cur', 'prev'], range, [], ir))]);
+    const early = (c, e) => co.filter(x => x.cohort === c && x.eventName === e).reduce((a, x) => a + num(x.totalUsers), 0);
     const got = (r, e, m = 'totalUsers') => num((totals.find(x => x.dateRange === r && x.eventName === e) || {})[m]);
-    if (got('cur', G.install) < MIN_INSTALLS) { if (days === 7) continue; return {days, installs: got('cur', G.install), few: true}; }
+    const inst = early('cur', G.install);
+    if (inst < MIN_INSTALLS) { if (days === 7) continue; return {days, installs: inst, few: true}; }
     const [version, country, brand, android, age, list] = await Promise.all([
-      by('appVersion', ['session_start']), by('countryId'), by('mobileDeviceBranding'), by('operatingSystemVersion'),
+      by('appVersion'), by('countryId'), by('mobileDeviceBranding'), by('operatingSystemVersion'),
       run(body(['firstSessionDate', 'date'], ['eventCount'], [cur], and(events([G.remove])), {limit: 1000})),
       run(body([...KEY, 'dateHourMinute'], ['eventCount'], [cur], and(events([G.remove])), {limit: 15, orderBys: [{dimension: {dimensionName: 'dateHourMinute'}, desc: true}]})),
     ]);
-    const cuts = {version: cut(version, 'appVersion'), country: cut(country, 'countryId'), brand: cut(brand, 'mobileDeviceBranding'), android: cut(android, 'operatingSystemVersion')};
+    const avg = early('cur', G.remove) / inst;
+    const cuts = {version: cut(version, 'appVersion', avg), country: cut(country, 'countryId', avg), brand: cut(brand, 'mobileDeviceBranding', avg), android: cut(android, 'operatingSystemVersion', avg)};
     const pair = versionPair(cuts.version);
     const who = {orGroup: {expressions: list.map(p => ({andGroup: {expressions: KEY.map(k => ({filter: {fieldName: k, stringFilter: {value: p[k] || ''}}}))}}))}};
     const [steps, time, verEvents] = await Promise.all([
       list.length ? run(body([...KEY, 'eventName', 'dateHourMinute'], ['eventCount'], [cur], and(who, {notExpression: events([...SERVICE].filter(Boolean))}),
         {limit: 350, orderBys: [{dimension: {dimensionName: 'dateHourMinute'}, desc: true}]})) : [],
       list.length ? run(body(KEY, ['userEngagementDuration'], [cur], and(who), {limit: 40})) : [],
-      pair ? run(body(['appVersion', 'eventName'], ['totalUsers'], [cur], and({filter: {fieldName: 'appVersion', inListFilter: {values: [pair.a.raw, pair.b.raw]}}}), {limit: 160, orderBys: [{metric: {metricName: 'totalUsers'}, desc: true}]})) : [],
+      pair ? run(cohort(['cur'], range, ['appVersion'], and({filter: {fieldName: 'appVersion', inListFilter: {values: [pair.a.raw, pair.b.raw]}}}), {limit: 300, orderBys: [{metric: {metricName: 'totalUsers'}, desc: true}]})) : [],
     ]);
-    return build({days, got, cuts, age, list, steps, time, pair, verEvents});
+    return build({days, got, early, cuts, age, list, steps, time, pair, verEvents});
   }
 }
 
 // [{raw, inst, rem, rate, diff, sure}] of one dimension, biggest first
-export function cut(rows, dim) {
+// avg: the whole game's rate; the rows may be cut off at the small ones
+export function cut(rows, dim, avg) {
   const by = new Map();
   rows.forEach(r => {
     let raw = r[dim]; if (!raw || raw[0] === '(') return;
     if (dim === 'operatingSystemVersion') raw = raw.split('.')[0];
-    const o = by.get(raw) || by.set(raw, {raw, inst: 0, rem: 0, act: 0}).get(raw), n = num(r.totalUsers);
-    if (r.eventName === G.install) o.inst += n; else if (r.eventName === G.remove) o.rem += n; else o.act += n;
+    const o = by.get(raw) || by.set(raw, {raw, inst: 0, rem: 0}).get(raw), n = num(r.totalUsers);
+    if (r.eventName === G.install) o.inst += n; else if (r.eventName === G.remove) o.rem += n;
   });
-  const all = [...by.values()], inst = all.reduce((a, o) => a + o.inst, 0), avg = inst ? all.reduce((a, o) => a + o.rem, 0) / inst : 0;
+  const all = [...by.values()];
+  if (avg === undefined) avg = all.reduce((a, o) => a + o.rem, 0) / (all.reduce((a, o) => a + o.inst, 0) || 1);
   const q = Math.min(.95, Math.max(.05, avg));
   return all.filter(o => o.inst >= MIN_INSTALLS).sort((a, b) => b.inst - a.inst).slice(0, 10).map(o => {
     const rate = o.rem / o.inst, diff = rate - avg;
@@ -72,10 +92,10 @@ function versionPair(v) {
   return s.length > 1 && s[0].diff > 0 && s[s.length - 1].diff < 0 ? {a: s[0], b: s[s.length - 1]} : null;
 }
 
-export function build({days, got, cuts, age, list, steps, time, pair, verEvents}) {
-  const inst = got('cur', G.install), rem = got('cur', G.remove), pi = got('prev', G.install), pr = got('prev', G.remove), act = got('cur', 'session_start');
-  const f = {'период, дней': days, 'установили': inst, 'удалили': rem, 'процент удаливших от установивших': pct(rem / inst)};
-  if (pi >= MIN_INSTALLS) f['процент удаливших за такой же период до этого'] = pct(pr / pi);
+export function build({days, got, early, cuts, age, list, steps, time, pair, verEvents}) {
+  const inst = early('cur', G.install), rem = early('cur', G.remove), pi = early('prev', G.install), pr = early('prev', G.remove), act = got('cur', 'session_start');
+  const f = {'период, дней': days, 'установили': inst, 'из них удалили в день установки или на следующий': rem, 'процент новых игроков, удаливших в первые два дня': pct(rem / inst)};
+  if (pi >= MIN_INSTALLS) f['такой же процент у установивших в предыдущий период'] = pct(pr / pi);
   const sum = es => es.reduce((a, e) => a + got('cur', e, 'eventCount'), 0);
   f['вылеты и зависания'] = sum(G.crash) / (act || 1) < .01 ? 'почти нет, это не причина' : `${sum(G.crash)} раз на ${act} игроков`;
 
@@ -94,7 +114,7 @@ export function build({days, got, cuts, age, list, steps, time, pair, verEvents}
   const day = s => Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8)), B = [['в день установки', 0], ['на следующий день', 1], ['через 2-7 дней', 7], ['позже', 1e9]], c = B.map(() => 0);
   age.forEach(r => { if (/^\d{8}$/.test(r.firstSessionDate)) c[B.findIndex(b => (day(r.date) - day(r.firstSessionDate)) / 864e5 <= b[1])] += num(r.eventCount); });
   const known = c.reduce((a, n) => a + n, 0);
-  if (known) f['когда удаляют'] = Object.fromEntries(B.map((b, i) => [b[0], pct(c[i] / known)]));
+  if (known) f['когда удаляют (все удалившие за период, и те, кто установил раньше)'] = Object.fromEntries(B.map((b, i) => [b[0], pct(c[i] / known)]));
 
   if (list.length >= 10) {
     const key = r => KEY.map(k => r[k]).join('|'), at = new Map(list.map(r => [key(r), r.dateHourMinute])), last = new Map();
@@ -108,12 +128,12 @@ export function build({days, got, cuts, age, list, steps, time, pair, verEvents}
 
   if (pair) {
     const share = new Map();
-    verEvents.forEach(r => { if (SERVICE.has(r.eventName) || !evName(r.eventName)) return; const o = share.get(r.eventName) || share.set(r.eventName, {}).get(r.eventName); o[r.appVersion] = num(r.totalUsers); });
-    const d = [...share].map(([e, o]) => ({e, a: (o[pair.a.raw] || 0) / (pair.a.act || 1), b: (o[pair.b.raw] || 0) / (pair.b.act || 1)}))
+    verEvents.forEach(r => { if (r.cohortNthDay !== '0000' || SERVICE.has(r.eventName) || !evName(r.eventName)) return; const o = share.get(r.eventName) || share.set(r.eventName, {}).get(r.eventName); o[r.appVersion] = num(r.totalUsers); });
+    const d = [...share].map(([e, o]) => ({e, a: (o[pair.a.raw] || 0) / (pair.a.inst || 1), b: (o[pair.b.raw] || 0) / (pair.b.inst || 1)}))
       
       // an event only one version sends says nothing about the players
       .filter(x => x.a && x.b && Math.abs(x.a - x.b) >= .1 && x.a <= 1 && x.b <= 1).sort((x, y) => Math.abs(y.a - y.b) - Math.abs(x.a - x.b)).slice(0, 8);
-    if (d.length) f[`чем отличается поведение: доля от ВСЕХ игроков версии (не от удаливших) в версии ${pair.a.raw} (удаляют чаще) и в ${pair.b.raw} (удаляют реже)`] =
+    if (d.length) f[`чем отличается поведение в первый день: доля от ВСЕХ новых игроков версии (не от удаливших) в версии ${pair.a.raw} (удаляют чаще) и в ${pair.b.raw} (удаляют реже)`] =
       d.map(x => `${evName(x.e)}: ${pct(x.a)} и ${pct(x.b)}`);
   }
   return {days, installs: inst, removed: rem, rate: rem / inst, prevRate: pi >= MIN_INSTALLS ? pr / pi : null, facts: f,

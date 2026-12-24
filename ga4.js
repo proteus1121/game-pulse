@@ -300,15 +300,33 @@
   // ------------------------------------------------------------ reports
 
   const rep = (d, m, dr, extra, more) => withFilter(Object.assign({dateRanges: dr, dimensions: dims(d), metrics: dims(m)}, more || {}), false, extra);
+  // Removals are measured on the same people: of those who installed on these
+  // days, how many removed the game that day or the next one. The days end two
+  // days ago, so that everybody has had the full time. (All removals of a week
+  // divided by its installs also count those who installed long before.)
+  // A single day is too few installs, so 1-day periods take 7.
+  function earlyDays(period, today) {
+    const n = Math.max(7, ranges(period).len), t = Date.UTC(+today.slice(0, 4), +today.slice(4, 6) - 1, +today.slice(6, 8));
+    const iso = k => new Date(t - k * 864e5).toISOString().slice(0, 10);
+    return {cur: {startDate: iso(n + 1), endDate: iso(2)}, prev: {startDate: iso(2 * n + 1), endDate: iso(n + 2)}};
+  }
+  const early = (d, names, days) => {
+    const b = rep(['cohort', 'cohortNthDay', ...d, 'eventName'], ['totalUsers'], null, eventIn([G.install, G.remove]), {limit: 10000,
+      cohortSpec: {cohorts: names.map(name => ({name, dimension: 'firstSessionDate', dateRange: days[name]})), cohortsRange: {granularity: 'DAILY', startOffset: 0, endOffset: 1}}});
+    delete b.dateRanges;   // not allowed together with cohorts
+    return b;
+  };
+  const todayOf = async prop => propertyDays(await timeZone(prop), 'today').today;
   const TOT = ['activeUsers', 'newUsers', 'sessions', 'userEngagementDuration', 'totalRevenue'];
   const DAY = ['activeUsers', 'newUsers', 'userEngagementDuration', 'sessions'];
   const GEO = 50;
 
   // Shared by both tabs: totals and counted events for the period and the one
   // before it, players per day.
-  function baseReports(period) {
+  function baseReports(period, today) {
     const R = ranges(period);
     return {
+      early: early([], ['cur', 'prev'], earlyDays(period, today)),
       // without a date dimension GA4 counts unique players over the whole range
       totals: rep([], TOT, [R.cur, R.prev]),
       events: rep(['eventName'], ['eventCount', 'totalUsers'], [R.cur, R.prev], eventIn(TRACKED)),
@@ -319,15 +337,16 @@
     };
   }
 
-  function gameReports(period) {
+  function gameReports(period, today) {
     const R = ranges(period);
-    const out = Object.assign(baseReports(period), {
+    const out = Object.assign(baseReports(period, today), {
       // ads, purchases, removals... per day, for the small charts
       dayEvents: rep(['date', 'eventName'], ['eventCount'], [R.chart], eventIn(TRACKED), {limit: 10000}),
       // how many days after the first session the game was removed
       removeAge: rep(['firstSessionDate', 'date'], ['eventCount'], [R.cur], eventIs(G.remove), {limit: 10000}),
       // who removed it, by country
       geoRemove: rep(['countryId'], ['totalUsers'], [R.cur], eventIs(G.remove), {limit: GEO}),
+      geoEarly: early(['countryId'], ['cur'], earlyDays(period, today)),
     });
     if (R.len === 1) out.hours = rep(['dateHour'], ['activeUsers'], [{startDate: R.prev.startDate, endDate: R.cur.endDate}]);
     return out;
@@ -339,13 +358,13 @@
   }
 
   async function game(prop, period, force) {
-    const d = await group(prop, 'g:' + period, gameReports(period), 'runReport', {ttl: ttlFor(period), force});
+    const d = await group(prop, 'g2:' + period, gameReports(period, await todayOf(prop)), 'runReport', {ttl: ttlFor(period), force});
     return withDays(prop, period, d);
   }
 
   async function overview(propIds, period, force) {
     const one = async prop => {
-      try { return [prop, await group(prop, 'o:' + period, baseReports(period), 'runReport', {ttl: ttlFor(period), force})]; }
+      try { return [prop, await group(prop, 'o2:' + period, baseReports(period, await todayOf(prop)), 'runReport', {ttl: ttlFor(period), force})]; }
       catch (e) { return [prop, {_error: e.message}]; }
     };
     const games = Object.fromEntries(await Promise.all(propIds.map(one)));
@@ -389,16 +408,16 @@
     })));
   }
 
-  // Who removes the game more often: players who installed and who removed it by
+  // Who removes the game more often: new players and those of them who removed it by
   // game version, country, phone brand and Android version. A day is too short
   // to compare rates, so 1-day periods look at the last 7 days.
-  function churn(prop, period, force) {
-    const p = ranges(period).len === 1 ? 'd7' : period, dr = [ranges(p).cur];
-    const by = (dim, more) => rep([dim, 'eventName'], ['totalUsers'], dr, eventIn([G.install, G.remove].concat(more || [])), {limit: 5000});
-    return group(prop, 'churn:' + p, {
-      version: by('appVersion', G.crash.concat(['session_start'])), country: by('countryId'),
+  async function churn(prop, period, force) {
+    const p = ranges(period).len === 1 ? 'd7' : period, days = earlyDays(p, await todayOf(prop));
+    const by = dim => early([dim], ['cur'], days);
+    return group(prop, 'churn2:' + p, {
+      version: by('appVersion'), crash: rep(['appVersion', 'eventName'], ['totalUsers'], [ranges(p).cur], eventIn(G.crash.concat(['session_start'])), {limit: 5000}), country: by('countryId'),
       brand: by('mobileDeviceBranding'), android: by('operatingSystemVersion'),
-    }, 'runReport', {ttl: TTL.churn, force}).then(d => Object.assign(d, {period: p}));
+    }, 'runReport', {ttl: TTL.churn, force}).then(d => Object.assign(d, {period: p, from: days.cur.startDate, to: days.cur.endDate}));
   }
 
   // Lowest hourly tokens left over the properties seen.

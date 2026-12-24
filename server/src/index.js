@@ -37,7 +37,11 @@ async function report(env, id, name) {
     const h = [...(j.dimensionHeaders || []), ...(j.metricHeaders || [])].map(x => x.name);
     return (j.rows || []).map(x => Object.fromEntries([...(x.dimensionValues || []), ...(x.metricValues || [])].map((v, i) => [h[i], v.value])));
   };
-  const d = await collect(run), out = {id, at: Date.now(), days: d.days, installs: d.installs};
+  // cohorts need real dates, in the game's own time zone
+  const pr = await fetch(gaUrl('GET', 'properties/' + id), {headers: {Authorization: 'Bearer ' + token}});
+  if (!pr.ok) throw new Error('GA4 HTTP ' + pr.status);
+  const today = new Date().toLocaleDateString('en-CA', {timeZone: (await pr.json()).timeZone || 'UTC'});
+  const d = await collect(run, today), out = {id, at: Date.now(), days: d.days, installs: d.installs};
   if (d.few) out.few = true;
   else Object.assign(out, {rate: d.rate, prevRate: d.prevRate}, await explain(env, name, d));
   await env.KV.put('ai:' + id, JSON.stringify(out));

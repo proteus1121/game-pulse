@@ -352,7 +352,7 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
         <div class="ph"><h2>Где удаляют чаще обычного</h2><span class="note" id="chNote"></span></div>
         <ul class="find" id="chFind"></ul>
         <div class="two" id="chTables"></div>
-        <p class="foot" id="chFoot">Процент — сколько игроков удалили игру на каждые 100 установивших за тот же период. Разница отмечена цветом, только если она слишком велика для случайности. У свежей версии процент ещё немного подрастёт: часть игроков удалит её позже. На Huawei удаления видны не все: без сервисов Google GA4 о них не узнаёт, поэтому в выводы Huawei не попадает.</p>
+        <p class="foot" id="chFoot">Процент — сколько из установивших удалили игру в день установки или на следующий. Последние два дня не входят: у этих игроков время ещё не вышло. Разница отмечена цветом, только если она слишком велика для случайности. На Huawei удаления видны не все: без сервисов Google GA4 о них не узнаёт, поэтому в выводы Huawei не попадает.</p>
       </div>
     </section>
   </main>
@@ -584,13 +584,14 @@ const regionName = (() => { let dn; try { dn = new Intl.DisplayNames(['ru'], {ty
 const isCode = id => /^[A-Z]{2}$/.test(id || '');
 const flagOf = id => isCode(id) ? String.fromCodePoint(...[...id].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65)) : '🌐';
 // Rows of geo reports (one per game) summed by country; removed: geoRemove rows, if any.
-function geoRows(reports, removed) {
-  const by = new Map(), get = id => by.get(id) || by.set(id, {id, users: 0, newUsers: 0, eng: 0, removed: 0}).get(id);
+function geoRows(reports, removed, early) {
+  const by = new Map(), get = id => by.get(id) || by.set(id, {id, users: 0, newUsers: 0, eng: 0, removed: 0, eInst: 0, eRem: 0}).get(id);
   const key = id => isCode(id) ? id : '';
   reports.forEach(rows => (Array.isArray(rows) ? rows : []).forEach(r => {
     const c = get(key(r.countryId)); c.users += num(r.activeUsers); c.newUsers += num(r.newUsers); c.eng += num(r.userEngagementDuration);
   }));
   if (Array.isArray(removed)) removed.forEach(r => { get(key(r.countryId)).removed += num(r.totalUsers); });
+  if (Array.isArray(early)) early.forEach(r => { get(key(r.countryId))[r.eventName === G.remove ? 'eRem' : 'eInst'] += num(r.totalUsers); });
   return [...by.values()].filter(c => c.users || c.removed).sort((a, b) => b.users - a.users);
 }
 const GEO_TOP = 10;
@@ -601,8 +602,8 @@ function geoTable(all, withRemoved) {
   const total = rows.reduce((a, c) => a + c.users, 0);
   let list = rows;
   if (rows.length > GEO_TOP + 1) {
-    const rest = rows.slice(GEO_TOP).reduce((a, c) => ({id: '*', users: a.users + c.users, newUsers: a.newUsers + c.newUsers, eng: a.eng + c.eng, removed: a.removed + c.removed, n: a.n + 1}),
-      {id: '*', users: 0, newUsers: 0, eng: 0, removed: 0, n: 0});
+    const rest = rows.slice(GEO_TOP).reduce((a, c) => ({id: '*', users: a.users + c.users, newUsers: a.newUsers + c.newUsers, eng: a.eng + c.eng, removed: a.removed + c.removed, eInst: a.eInst + c.eInst, eRem: a.eRem + c.eRem, n: a.n + 1}),
+      {id: '*', users: 0, newUsers: 0, eng: 0, removed: 0, eInst: 0, eRem: 0, n: 0});
     list = rows.slice(0, GEO_TOP).concat([rest]);
   }
   const max = Math.max(1, ...list.filter(c => c.id !== '*').map(c => c.users));
@@ -612,7 +613,7 @@ function geoTable(all, withRemoved) {
     <td class="n">${fmt(c.users)}<small>${pct(c.users, total)}</small></td>
     <td class="n">${fmt(c.newUsers)}</td>
     <td class="n">${c.users ? mins(c.eng / c.users) : '–'}</td>
-    ${withRemoved ? `<td class="n">${fmt(c.removed)}<small>${c.newUsers && c.removed ? pct(c.removed, c.newUsers) + ' от новых' : '&nbsp;'}</small></td>` : ''}</tr>`).join('');
+    ${withRemoved ? `<td class="n">${fmt(c.removed)}<small>${c.eInst >= 10 ? pct(c.eRem, c.eInst) + ' новых' : '&nbsp;'}</small></td>` : ''}</tr>`).join('');
   return `<table><thead><tr><th></th><th>Страна</th><th></th><th class="n">Игроков</th><th class="n">Новых</th><th class="n">Время / игрок</th>${withRemoved ? '<th class="n">Удалили</th>' : ''}</tr></thead><tbody>${body}</tbody></table>` +
     (hidden && hidden.users ? `<p class="foot">Ещё ${fmt(hidden.users)} без страны: GA4 её не сообщила (мелкие строки она складывает вместе). В долях они не учтены.</p>` : '');
 }
@@ -667,6 +668,8 @@ function stats(d, D) {
   (Array.isArray(d.totals) ? d.totals : []).forEach(r => tot[r.dateRange || 'cur'] = r);
   (Array.isArray(d.events) ? d.events : []).forEach(r => (ev[r.dateRange || 'cur'] || {})[r.eventName] = {n: num(r.eventCount), u: num(r.totalUsers)});
   const byDay = Object.fromEntries((Array.isArray(d.days) ? d.days : []).map(r => [r.date, r]));
+  // new players of the cohort days and those of them who removed the game (ga4.js > earlyDays)
+  const early = (k, e) => (Array.isArray(d.early) ? d.early : []).filter(r => r.cohort === k && r.eventName === e).reduce((a, r) => a + num(r.totalUsers), 0);
   const one = (k, days) => {
     const e = ev[k], t = tot[k], n = x => (e[x] || {}).n || 0, u = x => (e[x] || {}).u || 0;
     const sum = f => days.reduce((a, x) => a + num((byDay[x] || {})[f]), 0);
@@ -681,7 +684,7 @@ function stats(d, D) {
       bought: Math.max(own, auto), buyers: Math.max(...G.bought.map(u), u(G.autoBought), 0),
       taps: G.buyTap.reduce((a, x) => a + n(x), 0), tapUsers: Math.max(0, ...G.buyTap.map(u)),
       ask: n(G.reviewAsk), askU: u(G.reviewAsk), flow: n(G.reviewFlow), flowU: u(G.reviewFlow),
-      installs: n(G.install) || num(t.newUsers), removed: u(G.remove) || n(G.remove),
+      removed: u(G.remove) || n(G.remove), eInst: early(k, G.install), eRem: early(k, G.remove),
       quits: G.quit.reduce((a, x) => a + n(x), 0), crashes: G.crash.reduce((a, x) => a + n(x), 0), ev: e,
     };
   };
@@ -787,7 +790,7 @@ async function loadOverview(seq, force) {
     tile('ads', icons.ads, 'Реклама', fmt(c('ads')), '', `${delta(c('ads'), p('ads'))} ${fmt1(c('playerDays') ? c('ads') / c('playerDays') : 0)} на игрока в день`),
     tile('money', icons.money, 'Покупки', fmt(c('bought')), '', `${delta(c('bought'), p('bought'))} ${rev ? money(rev) : ''}`),
     tile('review', icons.review, 'Просили оценить', fmt(c('askU')), 'игроков', `${delta(c('askU'), p('askU'))} окно Play: ${fmt(c('flowU'))}`),
-    tile('leave', icons.leave, 'Удалили', fmt(c('removed')), '', `${delta(c('removed'), p('removed'), true)} ${pct(c('removed'), c('installs'))} от установок`),
+    tile('leave', icons.leave, 'Удалили', fmt(c('removed')), '', `${delta(c('removed'), p('removed'), true)} ${pct(c('eRem'), c('eInst'))} новых удаляют в первые 2 дня`),
   ].join('');
 
   // table
@@ -807,10 +810,10 @@ async function loadOverview(seq, force) {
       ${td(fmt(a.bought), [a.bought, b.bought], false)}
       ${td(fmt(a.askU), [a.askU, b.askU])}
       ${td(fmt(a.removed), [a.removed, b.removed], true)}
-      <td class="n">${pct(a.removed, a.installs)}</td>
+      <td class="n">${pct(a.eRem, a.eInst)}<small>${b.eInst ? 'было ' + pct(b.eRem, b.eInst) : '&nbsp;'}</small></td>
       <td class="n">${r && r[1] ? Math.round(r[1].v * 100) + '%' : '–'}<small>${r && r[7] ? 'D7 ' + Math.round(r[7].v * 100) + '%' : '&nbsp;'}</small></td></tr>`;
   }).join('');
-  $('ovTable').innerHTML = `<table><thead><tr><th>Игра</th><th class="n">Сейчас</th><th class="n">Игроков в день</th><th class="n">Новых</th><th class="n">Время / игрок</th><th class="n">Рекламы / игрок</th><th class="n">Покупок</th><th class="n">Просили оценку</th><th class="n">Удалили</th><th class="n">% удаливших</th><th class="n" title="Доля новых игроков, вернувшихся на следующий день / через неделю (новички за 5 недель)">Вернулись D1</th></tr></thead><tbody>${rows}</tbody></table>`;
+  $('ovTable').innerHTML = `<table><thead><tr><th>Игра</th><th class="n">Сейчас</th><th class="n">Игроков в день</th><th class="n">Новых</th><th class="n">Время / игрок</th><th class="n">Рекламы / игрок</th><th class="n">Покупок</th><th class="n">Просили оценку</th><th class="n">Удалили</th><th class="n" title="Сколько новых игроков удалили игру в день установки или на следующий. Считаются установки, у которых эти два дня уже прошли">Новых удаляют за 2 дня</th><th class="n" title="Доля новых игроков, вернувшихся на следующий день / через неделю (новички за 5 недель)">Вернулись D1</th></tr></thead><tbody>${rows}</tbody></table>`;
   $('ovTable').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => select(tr.dataset.id));
   $('ovNote').textContent = P.where;
 
@@ -884,11 +887,11 @@ function renderGame(d) {
     tile('ads', icons.ads, 'Реклама', fmt(a.ads), '', `${delta(a.ads, b.ads)} ${fmt1(a.adsPer)} на игрока в день`),
     tile('money', icons.money, 'Покупки', fmt(a.bought), '', `${delta(a.bought, b.bought)} ${a.revenue ? money(a.revenue) : ''} ${a.taps ? 'нажали «купить» ' + fmt(a.tapUsers) : ''}`),
     tile('review', icons.review, 'Просили оценить', fmt(a.askU), 'игроков', `${delta(a.askU, b.askU)} окно Play: ${fmt(a.flowU)}`),
-    tile('leave', icons.leave, 'Удалили', fmt(a.removed), '', `${delta(a.removed, b.removed, true)} ${pct(a.removed, a.installs)} от установок`),
+    tile('leave', icons.leave, 'Удалили', fmt(a.removed), '', `${delta(a.removed, b.removed, true)} ${pct(a.eRem, a.eInst)} новых удаляют в первые 2 дня`),
   ].join('');
 
   // geography
-  const geo = geoRows([d.geo], d.geoRemove);
+  const geo = geoRows([d.geo], d.geoRemove, d.geoEarly);
   $('geo').innerHTML = d.geo && d.geo.error ? `<div class="err">${esc(d.geo.error)}</div>` : geoTable(geo, true);
   $('geoNote').textContent = `стран: ${geo.filter(c => c.id).length} · ${P.where}`;
 
@@ -954,8 +957,8 @@ function renderGame(d) {
     const i = BK.findIndex(([, lo, hi]) => k >= lo && k <= hi); if (i >= 0) { cnt[i] += n; known += n; if (i === 0) sameDay += n; }
   });
   $('removeAge').innerHTML = hbars(known ? BK.map(([l], i) => [l, cnt[i], pct(cnt[i], known)]) : [], {empty: 'Никто не удалил'});
-  $('leaveMinis').innerHTML = [[fmt(a.removed), 'удалили ' + P.where], [pct(a.removed, a.installs), 'от установок'],
-    [known ? pct(sameDay, known) : '–', 'удалили в день установки'], [fmt(a.quits), 'раз бросили игру посреди забега'],
+  $('leaveMinis').innerHTML = [[fmt(a.removed), 'удалили ' + P.where], [pct(a.eRem, a.eInst), 'новых удаляют в первые 2 дня'],
+    [known ? pct(sameDay, known) : '–', 'из удаливших — в день установки'], [fmt(a.quits), 'раз бросили игру посреди забега'],
     [fmt(a.crashes), 'вылетов / зависаний']].map(([v, l]) => `<div class="mini"><b>${v}</b><span>${l}</span></div>`).join('');
   $('leaveNote').textContent = P.where;
 }
@@ -984,13 +987,15 @@ const MIN_INSTALLS = 30;
 
 function renderChurn(d) {
   const P = PERIODS[d.period] || PERIODS[period];
-  $('chNote').textContent = P.where + (d.period && d.period !== period ? ' (за один день сравнивать рано)' : '');
+  const dmy = s => s ? s.slice(8) + '.' + s.slice(5, 7) : '';
+  $('chNote').textContent = d.from ? `установившие ${dmy(d.from)} – ${dmy(d.to)}` : '';
   const bad = CUTS.map(c => d[c.k]).find(r => !Array.isArray(r));
   if (bad || !d.version) { $('chFind').innerHTML = ''; $('chTables').innerHTML = `<div class="err">${esc(d._error || bad && bad.error || 'нет данных')}</div>`; return; }
   const cuts = CUTS.map(c => {
     const by = new Map();
-    d[c.k].forEach(r => {
-      const raw = r[Object.keys(r)[0]]; if (!raw || raw[0] === '(' || !c.name(raw)) return;
+    const dim = {version: 'appVersion', country: 'countryId', brand: 'mobileDeviceBranding', android: 'operatingSystemVersion'}[c.k];
+    d[c.k].concat(c.k === 'version' && Array.isArray(d.crash) ? d.crash : []).forEach(r => {
+      const raw = r[dim]; if (!raw || raw[0] === '(' || !c.name(raw)) return;
       const key = c.name(raw), o = by.get(key) || by.set(key, {raw, label: key, inst: 0, rem: 0, act: 0, crash: 0}).get(key), n = num(r.totalUsers);
       if (r.eventName === G.install) o.inst += n; else if (r.eventName === G.remove) o.rem += n;
       else if (r.eventName === 'session_start') o.act += n; else o.crash = Math.max(o.crash, n);
@@ -1010,7 +1015,7 @@ function renderChurn(d) {
   $('chFoot').hidden = few;
   if (few) {
     $('chTables').innerHTML = '';
-    $('chFind').innerHTML = `<li>Пока мало данных: ${fmt(cuts[0].inst)} ${plural(cuts[0].inst, 'установка', 'установки', 'установок')} ${P.where}. Для сравнения нужны хотя бы две группы по ${MIN_INSTALLS}. Выбери период длиннее.</li>`;
+    $('chFind').innerHTML = `<li>Пока мало данных: ${fmt(cuts[0].inst)} ${plural(cuts[0].inst, 'установка', 'установки', 'установок')}. Для сравнения нужны хотя бы две группы по ${MIN_INSTALLS}. Выбери период длиннее.</li>`;
     return;
   }
   const p = v => Math.round(v * 100) + '%', sure = cuts.flatMap(x => x.rows).filter(o => o.sure && o.raw !== 'Huawei');

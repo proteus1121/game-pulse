@@ -21,6 +21,9 @@ as a tab.
   how fast players leave (days from install to removal, retention curve,
   dropped runs, crashes) and where they remove the game more often than usual:
   by game version, country, phone brand and Android version.
+- The removal percentage everywhere is of new players: those who removed the
+  game on the day of the install or the next one, out of those who installed on
+  the same days (GA4 cohorts). The last two days are left out, they aren't over yet.
 - Periods: today, yesterday, 7 / 30 days, 3 / 6 months, a year. Longer than
   120 days is drawn by week (average per day).
 - Only the events in `config.js > groups` are counted; `config.js > events`

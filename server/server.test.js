@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeSession, readSession, login} from './src/auth.js';
 import {gaUrl, due} from './src/index.js';
-import {cut} from './src/facts.js';
+import {cut, cohortDays, collect} from './src/facts.js';
 import {invented, parse, explain} from './src/ai.js';
 
 const env = {SESSION_SECRET: 'k', ALLOWED_EMAILS: 'Me@x.com, b@x.com', GOOGLE_CLIENT_ID: 'cid', MODEL: 'm'};
@@ -50,4 +50,16 @@ test('AI text: invented numbers are caught, then the plain text is used', async 
   n = 0; const r = await explain(run(['bad', '{"summary":"80%","why":[{"text":"x"}]}']), 'g', d);
   assert.equal(r.by, 'rules'); assert.match(r.summary, /69%/);
   assert.equal(parse({choices: [{message: {content: JSON.stringify(good)}}]}).why[0].sure, 'средняя');
+});
+test('removals: only those who installed on the same days, both days over', async () => {
+  const r = cohortDays('2026-12-24', 7);
+  assert.deepEqual(r, {cur: {startDate: '2026-12-16', endDate: '2026-12-22'}, prev: {startDate: '2026-12-09', endDate: '2026-12-15'}});
+  const bodies = [], row = (cohort, d, e, n) => ({cohort, cohortNthDay: d, eventName: e, totalUsers: String(n)});
+  const d = await collect(async b => {
+    bodies.push(b);
+    return b.cohortSpec && b.dimensions.length === 3 ? [row('cur', '0000', 'first_open', 1514), row('cur', '0000', 'app_remove', 640), row('cur', '0001', 'app_remove', 100),
+      row('prev', '0000', 'first_open', 1073), row('prev', '0000', 'app_remove', 460), row('prev', '0001', 'app_remove', 76)] : [];
+  }, '2026-12-24');
+  assert.equal(Math.round(d.rate * 1000), 489); assert.equal(Math.round(d.prevRate * 1000), 500);
+  assert.ok(bodies.every(b => !b.cohortSpec !== !b.dateRanges));   // GA4 refuses both together
 });
