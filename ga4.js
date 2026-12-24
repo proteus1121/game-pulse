@@ -377,6 +377,10 @@
     const rt = (d, m) => withFilter({dimensions: dims(d), metrics: dims(m)}, true);
     // countries: who is playing where, for the map
     const reports = {now: rt([], ['activeUsers']), countries: rt(['countryId'], ['activeUsers'])};
+    // cities: only where a country has several time zones (cities.js)
+    const wide = Object.keys(window.CITY_ZONES || {});
+    if (wide.length) reports.cities = withFilter({dimensions: dims(['countryId', 'city']), metrics: dims(['activeUsers'])}, true,
+      {filter: {fieldName: 'countryId', inListFilter: {values: wide}}});
     if (withMinutes) reports.minutes = rt(['minutesAgo'], ['activeUsers']);
     return group(prop, withMinutes ? 'rt+' : 'rt', reports, 'runRealtimeReport', {ttl: TTL.realtime, persist: false, kind: 'rt', force});
   }

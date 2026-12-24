@@ -1,5 +1,5 @@
 // Game Pulse server: signs the owner in, reads GA4 as the ga4-reader service
-// account and once a day has an AI explain the removals of every game.
+// account and twice a day has an AI explain the removals of every game.
 import {CFG} from './config.js';
 import {login, readSession, makeSession, gaToken} from './auth.js';
 import {collect} from './facts.js';
@@ -48,9 +48,18 @@ async function report(env, id, name) {
   return out;
 }
 
-// Does the game still need today's text? A run can be cut off by the free plan's
-// CPU limit, so a game gets two tries a day; yesterday's text stays until then.
-export const due = (old, tried, day) => !(old && old.at >= day) && !(tried && tried.day === day && tried.n >= 2);
+// The texts are written twice a day, to be ready by 12:00 and 19:00 Kyiv time: each
+// round starts an hour earlier and has two hours. Returns the round's start, or null
+// outside of the rounds.
+export function slot(ms) {
+  const h = +new Intl.DateTimeFormat('en-GB', {timeZone: 'Europe/Kyiv', hour: '2-digit', hourCycle: 'h23'}).format(ms);
+  const from = [11, 18].find(x => h === x || h === x + 1);
+  return from === undefined ? null : Math.floor(ms / 3600e3) * 3600e3 - (h - from) * 3600e3;
+}
+
+// Does the game still need this round's text? A run can be cut off by the free plan's
+// CPU limit, so a game gets two tries a round; the previous text stays until then.
+export const due = (old, tried, start) => !(old && old.at >= start) && !(tried && tried.start === start && tried.n >= 2);
 
 export default {
   async fetch(req, env) {
@@ -89,13 +98,14 @@ export default {
     } catch (e) { console.error(e); return json({error: {message: String(e.message || e)}}, 500); }
   },
 
-  // One game per run: the first one without today's text.
+  // One game per run: the first one without this round's text.
   async scheduled(event, env) {
-    const day = new Date(event.scheduledTime).setUTCHours(0, 0, 0, 0);
+    const start = slot(event.scheduledTime);
+    if (start === null) return;
     for (const g of await games(env)) {
       const [old, tried] = await Promise.all([env.KV.get('ai:' + g.id, 'json'), env.KV.get('tries:' + g.id, 'json')]);
-      if (!due(old, tried, day)) continue;
-      await env.KV.put('tries:' + g.id, JSON.stringify({day, n: tried && tried.day === day ? tried.n + 1 : 1}), {expirationTtl: 2 * 86400});
+      if (!due(old, tried, start)) continue;
+      await env.KV.put('tries:' + g.id, JSON.stringify({start, n: tried && tried.start === start ? tried.n + 1 : 1}), {expirationTtl: 2 * 86400});
       const r = await report(env, g.id, g.name);
       console.log(g.name, r.few ? 'мало данных' : r.by, r.error || '');
       return;

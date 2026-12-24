@@ -205,6 +205,11 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
 .sw.day { background: var(--sun); } .sw.dark { background: var(--moon); }
 .lands { max-height: 330px; overflow-y: auto; }
 .lands div { display: grid; grid-template-columns: 24px 1fr auto 34px; gap: 8px; align-items: center; padding: 5px 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 14px; }
+.zones > div { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12px; color: var(--muted); }
+.zones p { display: flex; gap: 6px; align-items: baseline; margin: 0 0 4px; }
+.zones p b { color: var(--fg); font-size: 14px; font-variant-numeric: tabular-nums; }
+.zones p b:last-child { margin-left: auto; }
 .lands .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lands .tm { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lands b { text-align: right; font-variant-numeric: tabular-nums; }
@@ -274,6 +279,7 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
       <div class="wide">
         <div class="legend" id="mapLegend"></div>
         <div class="livemap"><div class="map" id="map"></div><div class="lands" id="lands" tabindex="0" aria-label="Страны, где сейчас играют"></div></div>
+        <div class="zones" id="zones" aria-label="Игроки по местному времени"></div>
       </div>
     </section>
 
@@ -361,6 +367,7 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
 
 <script src="config.js"></script>
 <script src="world.js"></script>
+<script src="cities.js"></script>
 <script src="ga4.js"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script>
@@ -631,19 +638,43 @@ const RAD = Math.PI / 180;
 const isDay = (lat, lon, sun) => Math.sin(lat * RAD) * Math.sin(sun[0] * RAD) + Math.cos(lat * RAD) * Math.cos(sun[0] * RAD) * Math.cos((lon - sun[1]) * RAD) > -.0145;
 const timeIn = (() => { const f = {}; return tz => { try { return (f[tz] = f[tz] || new Intl.DateTimeFormat('ru-RU', {timeZone: tz, hour: '2-digit', minute: '2-digit'})).format(new Date()); } catch { return ''; } }; })();
 
-// games: [{name, color, rows}] - realtime players by country, one entry per game
+// Minutes from UTC right now.
+const offsetOf = tz => { try { const m = new Intl.DateTimeFormat('en-US', {timeZone: tz, timeZoneName: 'longOffset'}).format(new Date()).match(/GMT(?:([+-])(\d+):(\d+))?/); return m[1] ? (m[1] + 1) * (+m[2] * 60 + +m[3]) : 0; } catch { return 0; } };
+const fromKyiv = min => { const d = min - offsetOf('Europe/Kyiv'), a = Math.abs(d); return d ? `${d > 0 ? '+' : '−'}${a / 60 | 0}${a % 60 ? ':' + String(a % 60).padStart(2, '0') : ''} ч к Киеву` : 'как в Киеве'; };
+// [lat, lon, time zone] of a city outside its country's main time zone, else undefined
+const cityZone = (() => { let m; return (cc, city) => {
+  if (!m) { m = new Map(); Object.entries(window.CITY_ZONES || {}).forEach(([c, zs]) => zs.forEach(z => z[3].split(' ').forEach(n => m.set(c + n, z)))); }
+  return m.get(cc + String(city).normalize('NFD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''));
+}; })();
+
+// games: [{name, color, rows, cities}] - realtime players by country, one entry per game;
+// cities split the countries with several time zones, players without a known city
+// stay in the country's main one
 function renderMap(games) {
   const failed = games.length && games.every(g => !Array.isArray(g.rows));
   const M = window.WORLD, by = new Map(); let lost = 0;
   games.forEach(g => (Array.isArray(g.rows) ? g.rows : []).forEach(r => {
     const n = num(r.activeUsers); if (!n) return;
     if (!isCode(r.countryId)) { lost += n; return; }
-    const c = by.get(r.countryId) || by.set(r.countryId, {id: r.countryId, n: 0, games: []}).get(r.countryId);
-    c.n += n; c.games.push([g.color, g.name, fmt(n)]);
+    const parts = new Map(); let left = n;
+    (Array.isArray(g.cities) ? g.cities : []).forEach(x => {
+      const z = x.countryId === r.countryId && cityZone(x.countryId, x.city), k = z ? Math.min(left, num(x.activeUsers)) : 0;
+      if (k) { parts.set(z, (parts.get(z) || 0) + k); left -= k; }
+    });
+    if (left) parts.set(M.at[r.countryId], left);
+    parts.forEach((k, p) => {
+      const key = r.countryId + (p ? p[2] : ''), c = by.get(key) || by.set(key, {id: r.countryId, p, n: 0, games: []}).get(key);
+      c.n += k; c.games.push([g.color, g.name, fmt(k)]);
+    });
   }));
   const sun = sunAt(Date.now()), X = lon => (lon + 180) / 360 * M.w, Y = lat => (M.top - lat) / 360 * M.w;
   const list = [...by.values()].sort((a, b) => b.n - a.n);
-  list.forEach(c => { const p = M.at[c.id]; if (p) { c.p = p; c.day = isDay(p[0], p[1], sun); c.time = timeIn(p[2]); } });
+  const zones = new Map();
+  list.forEach(c => {
+    const p = c.p; if (p) { c.day = isDay(p[0], p[1], sun); c.time = timeIn(p[2]); }
+    const off = p ? offsetOf(p[2]) : null, z = zones.get(off) || zones.set(off, {off, time: c.time, n: 0, list: []}).get(off);
+    z.n += c.n; z.list.push(c);
+  });
   // the edge of the night, closed over the pole where it's polar night
   let edge = '';
   for (let lon = -180; lon <= 180; lon += 3) edge += `${edge ? 'L' : 'M'}${X(lon).toFixed(1)} ${Y(Math.atan(-Math.cos((lon - sun[1]) * RAD) / Math.tan(sun[0] * RAD)) / RAD).toFixed(1)}`;
@@ -656,8 +687,17 @@ function renderMap(games) {
   }).join('');
   $('map').innerHTML = `<svg viewBox="0 0 ${M.w} ${M.h}" role="img" aria-label="Карта: где сейчас играют"><path class="land" d="${M.land}"/><path class="night" d="${edge}L${M.w} ${pole}L0 ${pole}Z"/>${dots}</svg>`;
   const sum = f => list.filter(f).reduce((a, c) => a + c.n, 0);
-  $('mapLegend').innerHTML = `<span><i class="sw day"></i>сейчас день: <b>${fmt(sum(c => c.p && c.day))}</b></span><span><i class="sw dark"></i>сейчас ночь: <b>${fmt(sum(c => c.p && !c.day))}</b></span><span>стран: ${list.length}</span>${lost ? `<span>страна неизвестна: ${fmt(lost)}</span>` : ''}<span>время — по главному городу страны (Россия — по Москве)</span>`;
-  $('lands').innerHTML = list.map(c => `<div><span>${flagOf(c.id)}</span><span class="nm">${esc(regionName(c.id))}</span><span class="tm">${c.p ? `${c.day ? '☀️' : '🌙'} ${c.time}` : ''}</span><b>${fmt(c.n)}</b></div>`).join('') || `<p class="empty">${failed ? 'Не удалось загрузить' : 'Сейчас никто не играет'}</p>`;
+  $('mapLegend').innerHTML = `<span><i class="sw day"></i>сейчас день: <b>${fmt(sum(c => c.p && c.day))}</b></span><span><i class="sw dark"></i>сейчас ночь: <b>${fmt(sum(c => c.p && !c.day))}</b></span><span>стран: ${new Set(list.map(c => c.id)).size}</span>${lost ? `<span>страна неизвестна: ${fmt(lost)}</span>` : ''}<span>время местное, по городу игрока; если город неизвестен — по главному городу страны</span>`;
+  // the whole country in one row; with several time zones: from the earliest to the latest time there
+  const lands = new Map();
+  list.forEach(c => { const l = lands.get(c.id) || lands.set(c.id, {id: c.id, n: 0, parts: []}).get(c.id); l.n += c.n; if (c.p) l.parts.push(c); });
+  const clock = l => {
+    const a = [...l.parts].sort((x, y) => offsetOf(x.p[2]) - offsetOf(y.p[2]));
+    return `${l.parts[0].day ? '☀️' : '🌙'} ${[...new Set([a[0].time, a[a.length - 1].time])].join('–')}`;
+  };
+  $('zones').innerHTML = [...zones.values()].filter(z => z.off !== null).sort((a, b) => b.n - a.n).map(z =>
+    `<div><p><b>${z.time}</b><span>${fromKyiv(z.off)}</span><b>${fmt(z.n)}</b></p>${z.list.map(c => `${esc(regionName(c.id))} ${fmt(c.n)}`).join(', ')}</div>`).join('');
+  $('lands').innerHTML = [...lands.values()].sort((a, b) => b.n - a.n).map(l => `<div><span>${flagOf(l.id)}</span><span class="nm">${esc(regionName(l.id))}</span><span class="tm">${l.parts.length ? clock(l) : ''}</span><b>${fmt(l.n)}</b></div>`).join('') || `<p class="empty">${failed ? 'Не удалось загрузить' : 'Сейчас никто не играет'}</p>`;
 }
 
 // ---------------------------------------------------------------- numbers
@@ -698,7 +738,7 @@ async function loadRealtime(force) {
   try {
     const rt = await GA4.realtimeAll(props.map(p => p.id), force);
     lastRtAll = rt; renderTabs(rt);
-    renderMap(props.filter(p => current === ALL || p.id === current).map(p => ({name: p.name, color: colorOf(p.id), rows: rt[p.id] && rt[p.id].countries})));
+    renderMap(props.filter(p => current === ALL || p.id === current).map(p => ({name: p.name, color: colorOf(p.id), rows: rt[p.id] && rt[p.id].countries, cities: rt[p.id] && rt[p.id].cities})));
     if (current === ALL) {
       const list = props.map(p => [p, rt[p.id] && Array.isArray(rt[p.id].now) ? num((rt[p.id].now[0] || {}).activeUsers) : null]);
       $('rtTotal').textContent = list.every(x => x[1] == null) ? '–' : fmt(list.reduce((a, [, n]) => a + (n || 0), 0));
@@ -736,7 +776,7 @@ function renderAI() {
   $('aiAsk').disabled = !!aiBusy; $('aiAsk').textContent = aiBusy ? 'Пишет, до минуты…' : a ? 'Написать заново' : 'Написать сейчас';
   if (all) {
     const list = props.filter(p => ai[p.id] && ai[p.id].summary);
-    $('aiNote').textContent = 'ИИ пишет раз в день, нажми на игру — откроются подробности';
+    $('aiNote').textContent = 'ИИ пишет два раза в день, к 12 и к 19, нажми на игру — откроются подробности';
     $('aiBody').innerHTML = list.length ? `<div class="each">${list.map(p => `<button type="button" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><span>${esc(ai[p.id].summary)}</span></button>`).join('')}</div>`
       : `<div class="empty">${aiErr ? 'Не удалось загрузить: ' + esc(aiErr) : 'Текстов пока нет: ИИ пишет их каждое утро.'}</div>`;
     $('aiBody').querySelectorAll('button').forEach(b => b.onclick = () => { select(b.dataset.id); scrollTo(0, 0); });

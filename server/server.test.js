@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeSession, readSession, login} from './src/auth.js';
-import {gaUrl, due} from './src/index.js';
+import {gaUrl, due, slot} from './src/index.js';
 import {cut, cohortDays, collect} from './src/facts.js';
 import {invented, parse, explain} from './src/ai.js';
 
@@ -29,10 +29,16 @@ test('GA4 proxy lets only reports through', () => {
   assert.ok(gaUrl('POST', 'properties/1:runReport')); assert.ok(gaUrl('GET', 'properties/1'));
   for (const [m, p] of [['POST', 'properties/1'], ['GET', 'properties/1:runReport'], ['POST', 'properties/1:batchRunReports'], ['GET', 'properties/1/../accounts'], ['DELETE', 'properties/1']]) assert.equal(gaUrl(m, p), null);
 });
-test('daily run: once a day, two tries at most', () => {
-  assert.equal(due(null, null, 100), true); assert.equal(due({at: 50}, {day: 0, n: 2}, 100), true);
+test('scheduled run: once a round, two tries at most', () => {
+  assert.equal(due(null, null, 100), true); assert.equal(due({at: 50}, {start: 0, n: 2}, 100), true);
   assert.equal(due({at: 120}, null, 100), false);
-  assert.equal(due({at: 50}, {day: 100, n: 1}, 100), true); assert.equal(due({at: 50}, {day: 100, n: 2}, 100), false);
+  assert.equal(due({at: 50}, {start: 100, n: 1}, 100), true); assert.equal(due({at: 50}, {start: 100, n: 2}, 100), false);
+});
+test('rounds: 11-13 and 18-20 Kyiv time, summer and winter', () => {
+  const at = s => Date.parse(s + 'Z');
+  for (const [t, start] of [['2026-12-24T09:00', '2026-12-24T09:00'], ['2026-12-24T10:55', '2026-12-24T09:00'], ['2026-12-24T16:05', '2026-12-24T16:00'],
+    ['2026-07-01T08:00', '2026-07-01T08:00'], ['2026-07-01T16:55', '2026-07-01T15:00']]) assert.equal(slot(at(t)), at(start), t);
+  for (const t of ['2026-12-24T08:55', '2026-12-24T15:55', '2026-07-01T10:00', '2026-07-01T17:00']) assert.equal(slot(at(t)), null, t);
 });
 test('cut: significant differences only', () => {
   const row = (v, e, n) => ({appVersion: v, eventName: e, totalUsers: String(n)});

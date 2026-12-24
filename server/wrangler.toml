@@ -4,9 +4,11 @@ main = "src/index.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
-# Every 5 minutes from 03:00 to 05:55 UTC; each run handles one game, so a run stays small.
+# Every 5 minutes, one game per run, so a run stays small. The texts are written at
+# 11:00-12:55 and 18:00-19:55 Kyiv time; these UTC hours cover both summer and winter
+# time, and the runs outside the window do nothing (src/index.js > slot).
 [triggers]
-crons = ["*/5 3-5 * * *"]
+crons = ["*/5 8-10,15-17 * * *"]
 
 [ai]
 binding = "AI"

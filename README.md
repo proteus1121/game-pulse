@@ -6,12 +6,13 @@ Google once; the server reads the GA4 Data API and Admin API as the read-only
 `ga4-reader` service account. Every GA4 property that account can read shows up
 as a tab.
 
-- "Почему удаляют": once a day a free Workers AI model explains the removals of
+- "Почему удаляют": twice a day (by 12:00 and 19:00 Kyiv time) a free Workers AI model explains the removals of
   every game with at least 30 installs. All percentages are computed by the
   server; a text with a number that isn't in the data is thrown away.
 - Both kinds of tab open with who is playing now: a world map with day and
-  night, players by country and the local time there (`world.js`; a country is
-  placed at its main city, so all of Russia is on Moscow time).
+  night, players by country and the same players grouped by local time (`world.js`). Countries with several
+  time zones are split by the player's city (`cities.js`, data: GeoNames, CC BY 4.0);
+  a player whose city GA4 doesn't tell is counted at the country's main city.
 - "Все игры" (first tab): totals for the period (players per day, new, time in
   game, ads, purchases, review asks, removals) against the previous period, a
   table of games side by side (with day-1 / day-7 retention), players per day
