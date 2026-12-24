@@ -3,7 +3,7 @@
 import {CFG} from './config.js';
 const G = CFG.groups, num = v => Number(v) || 0;
 const KEY = ['countryId', 'cityId', 'deviceModel', 'operatingSystemVersion'];
-export const MIN_INSTALLS = 30;
+export const MIN_INSTALLS = 30, MIN_DAY = 100;
 const SERVICE = new Set(['session_start', 'first_open', 'app_update', 'user_engagement', 'screen_view', 'game_ready', 'app_clear_data',
   'os_update', 'firebase_campaign', 'notification_receive', 'notification_dismiss', '(not set)', '', G.remove,
   // technical ones: sent by themselves, the AI took them for the players' own choice
@@ -24,8 +24,10 @@ const body = (dims, metrics, dr, filter, more) => Object.assign({dateRanges: dr,
 // Of those who installed on these days, how many removed the game that day or the
 // next one: the same people above and below the line. The days end two days ago,
 // so that everybody has had the full time.
+// One day: yesterday's new players who removed it the same day, against the 7 days before.
 export function cohortDays(today, days) {
   const iso = k => new Date(Date.parse(today) - k * 864e5).toISOString().slice(0, 10);
+  if (days === 1) return {cur: {startDate: iso(1), endDate: iso(1)}, prev: {startDate: iso(8), endDate: iso(2)}};
   return {cur: {startDate: iso(days + 1), endDate: iso(2)}, prev: {startDate: iso(2 * days + 1), endDate: iso(days + 2)}};
 }
 function cohort(names, range, dims, filter, more) {
@@ -37,16 +39,20 @@ function cohort(names, range, dims, filter, more) {
 
 // run: (reportBody) => rows as objects; today: YYYY-MM-DD in the property's time zone
 export async function collect(run, today) {
-  for (const days of [7, 28]) {
-    const cur = {startDate: `${days - 1}daysAgo`, endDate: 'today', name: 'cur'};
-    const prev = {startDate: `${2 * days - 1}daysAgo`, endDate: `${days}daysAgo`, name: 'prev'};
+  // the last full day; a game with too few installs a day gets a longer period
+  for (const days of [1, 7, 28]) {
+    const one = days === 1;
+    // GA4 refuses endOffset 0, so the next day's rows are dropped here
+    const same = rows => one ? rows.filter(r => r.cohortNthDay === '0000') : rows;
+    const cur = one ? {startDate: 'yesterday', endDate: 'yesterday', name: 'cur'} : {startDate: `${days - 1}daysAgo`, endDate: 'today', name: 'cur'};
+    const prev = one ? {startDate: '8daysAgo', endDate: '2daysAgo', name: 'prev'} : {startDate: `${2 * days - 1}daysAgo`, endDate: `${days}daysAgo`, name: 'prev'};
     const range = cohortDays(today, days), ir = and(events([G.install, G.remove]));
-    const by = dim => run(cohort(['cur'], range, [dim], ir, {limit: 250, orderBys: [{metric: {metricName: 'totalUsers'}, desc: true}]}));
-    const [totals, co] = await Promise.all([run(body(['eventName'], ['totalUsers', 'eventCount'], [cur, prev], and(events(['session_start', ...G.quit, ...G.crash])))), run(cohort(['cur', 'prev'], range, [], ir))]);
+    const by = dim => run(cohort(['cur'], range, [dim], ir, {limit: 250, orderBys: [{metric: {metricName: 'totalUsers'}, desc: true}]})).then(same);
+    const [totals, co] = await Promise.all([run(body(['eventName'], ['totalUsers', 'eventCount'], [cur, prev], and(events(['session_start', ...G.quit, ...G.crash])))), run(cohort(['cur', 'prev'], range, [], ir)).then(same)]);
     const early = (c, e) => co.filter(x => x.cohort === c && x.eventName === e).reduce((a, x) => a + num(x.totalUsers), 0);
     const got = (r, e, m = 'totalUsers') => num((totals.find(x => x.dateRange === r && x.eventName === e) || {})[m]);
     const inst = early('cur', G.install);
-    if (inst < MIN_INSTALLS) { if (days === 7) continue; return {days, installs: inst, few: true}; }
+    if (inst < (one ? MIN_DAY : MIN_INSTALLS)) { if (days < 28) continue; return {days, installs: inst, few: true}; }
     const [version, country, brand, android, age, list] = await Promise.all([
       by('appVersion'), by('countryId'), by('mobileDeviceBranding'), by('operatingSystemVersion'),
       run(body(['firstSessionDate', 'date'], ['eventCount'], [cur], and(events([G.remove])), {limit: 1000})),
@@ -94,8 +100,10 @@ function versionPair(v) {
 
 export function build({days, got, early, cuts, age, list, steps, time, pair, verEvents}) {
   const inst = early('cur', G.install), rem = early('cur', G.remove), pi = early('prev', G.install), pr = early('prev', G.remove), act = got('cur', 'session_start');
-  const f = {'период, дней': days, 'установили': inst, 'из них удалили в день установки или на следующий': rem, 'процент новых игроков, удаливших в первые два дня': pct(rem / inst)};
-  if (pi >= MIN_INSTALLS) f['такой же процент у установивших в предыдущий период'] = pct(pr / pi);
+  const one = days === 1;
+  const f = one ? {'период': 'вчера, один день', 'установили вчера': inst, 'из них удалили в тот же день': rem, 'процент новых игроков, удаливших в день установки': pct(rem / inst)}
+    : {'период, дней': days, 'установили': inst, 'из них удалили в день установки или на следующий': rem, 'процент новых игроков, удаливших в первые два дня': pct(rem / inst)};
+  if (pi >= MIN_INSTALLS) f[one ? 'такой же процент за неделю до этого' : 'такой же процент у установивших в предыдущий период'] = pct(pr / pi);
   const sum = es => es.reduce((a, e) => a + got('cur', e, 'eventCount'), 0);
   f['вылеты и зависания'] = sum(G.crash) / (act || 1) < .01 ? 'почти нет, это не причина' : `${sum(G.crash)} раз на ${act} игроков`;
 

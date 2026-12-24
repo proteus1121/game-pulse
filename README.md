@@ -7,10 +7,12 @@ Google once; the server reads the GA4 Data API and Admin API as the read-only
 as a tab.
 
 - "Почему удаляют": twice a day (by 12:00 and 19:00 Kyiv time) a free Workers AI model explains the removals of
-  every game with at least 30 installs. All percentages are computed by the
+  every game with at least 30 installs, or at once with the button. The text is about
+  yesterday (removed on the day of the install, against the week before); a game with
+  fewer than 100 installs that day gets 7 or 28 days. All percentages are computed by the
   server; a text with a number that isn't in the data is thrown away.
 - Both kinds of tab open with who is playing now: a world map with day and
-  night, players by country and the same players grouped by local time (`world.js`). Countries with several
+  night, switched between players by country and by time zone (`world.js`). Countries with several
   time zones are split by the player's city (`cities.js`, data: GeoNames, CC BY 4.0);
   a player whose city GA4 doesn't tell is counted at the country's main city.
 - "Все игры" (first tab): totals for the period (players per day, new, time in

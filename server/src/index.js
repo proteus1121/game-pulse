@@ -90,7 +90,7 @@ export default {
       const m = path.match(/^ai\/(\d+)$/);
       if (m && req.method === 'POST') {
         const old = await env.KV.get('ai:' + m[1], 'json');
-        if (old && Date.now() - old.at < 3600e3) return json(old);   // at most once an hour
+        if (old && Date.now() - old.at < 600e3) return json(old);   // at most once in 10 minutes
         const g = (await games(env)).find(x => x.id === m[1]);
         return g ? json(await report(env, g.id, g.name)) : json({error: {message: 'Нет такой игры'}}, 404);
       }

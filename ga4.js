@@ -84,7 +84,7 @@
     return j;
   }
 
-  // The AI's daily texts about removals: {property id: text}; ask() writes a fresh one (at most hourly).
+  // The AI's texts about removals: {property id: text}; aiAsk() writes a fresh one (at most once in 10 minutes).
   const aiTexts = async ids => Object.fromEntries((await call(API + '/ai?ids=' + ids.join(','))).map(x => [x.id, x]));
   const aiAsk = id => call(API + '/ai/' + id, {});
 

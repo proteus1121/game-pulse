@@ -190,6 +190,7 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
 .ai li small { color: var(--muted); display: block; font-size: 12px; }
 .ai .each { display: flex; flex-direction: column; }
 .ai .each button { font: inherit; color: inherit; background: none; border: 0; border-top: 1px solid var(--line); padding: 10px 4px; cursor: pointer; text-align: left; display: grid; grid-template-columns: 170px 1fr; gap: 6px 14px; }
+.ai .each small { display: block; color: var(--muted); font-weight: 400; font-size: 11.5px; }
 .ai .each button:hover { background: var(--accent-soft); }
 @media (max-width: 760px) { .ai .each button { grid-template-columns: 1fr; } }
 
@@ -205,11 +206,9 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
 .sw.day { background: var(--sun); } .sw.dark { background: var(--moon); }
 .lands { max-height: 330px; overflow-y: auto; }
 .lands div { display: grid; grid-template-columns: 24px 1fr auto 34px; gap: 8px; align-items: center; padding: 5px 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
-.zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 14px; }
-.zones > div { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12px; color: var(--muted); }
-.zones p { display: flex; gap: 6px; align-items: baseline; margin: 0 0 4px; }
-.zones p b { color: var(--fg); font-size: 14px; font-variant-numeric: tabular-nums; }
-.zones p b:last-child { margin-left: auto; }
+.lands .z { grid-template-columns: 1fr auto; background: var(--accent-soft); font-weight: 600; font-variant-numeric: tabular-nums; }
+.lands .z small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+.maphead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 10px; }
 .lands .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lands .tm { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lands b { text-align: right; font-variant-numeric: tabular-nums; }
@@ -277,16 +276,16 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
       </div>
       <div id="rtSide"></div>
       <div class="wide">
-        <div class="legend" id="mapLegend"></div>
+        <div class="maphead">
+          <div class="seg" id="mapMode" role="group" aria-label="Карта"><button type="button" data-mode="lands">По странам</button><button type="button" data-mode="zones">По часовым поясам</button></div><div class="legend" id="mapLegend"></div></div>
         <div class="livemap"><div class="map" id="map"></div><div class="lands" id="lands" tabindex="0" aria-label="Страны, где сейчас играют"></div></div>
-        <div class="zones" id="zones" aria-label="Игроки по местному времени"></div>
       </div>
     </section>
 
     <div class="tiles" id="tiles"></div>
 
     <section class="panel ai" id="ai">
-      <div class="ph"><h2>Почему удаляют</h2><span class="note" id="aiNote"></span><button class="ghost" id="aiAsk" type="button">Написать заново</button></div>
+      <div class="ph"><h2>Почему удаляют</h2><span class="note" id="aiNote"></span><button class="ghost" id="aiAsk" type="button">Сделать выжимку</button></div>
       <div id="aiBody"></div>
     </section>
 
@@ -622,7 +621,7 @@ function geoTable(all, withRemoved) {
     <td class="n">${c.users ? mins(c.eng / c.users) : '–'}</td>
     ${withRemoved ? `<td class="n">${fmt(c.removed)}<small>${c.eInst >= 10 ? pct(c.eRem, c.eInst) + ' новых' : '&nbsp;'}</small></td>` : ''}</tr>`).join('');
   return `<table><thead><tr><th></th><th>Страна</th><th></th><th class="n">Игроков</th><th class="n">Новых</th><th class="n">Время / игрок</th>${withRemoved ? '<th class="n">Удалили</th>' : ''}</tr></thead><tbody>${body}</tbody></table>` +
-    (hidden && hidden.users ? `<p class="foot">Ещё ${fmt(hidden.users)} без страны: GA4 её не сообщила (мелкие строки она складывает вместе). В долях они не учтены.</p>` : '');
+    (hidden && hidden.users ? `<p class="foot">Ещё у ${fmt(hidden.users)} ${plural(hidden.users, 'игрока', 'игроков', 'игроков')} страна неизвестна: Google её не передал. Проценты в таблице посчитаны без них.</p>` : '');
 }
 
 // ---------------------------------------------------------------- live map
@@ -648,16 +647,26 @@ const cityZone = (() => { let m; return (cc, city) => {
 }; })();
 
 // games: [{name, color, rows, cities}] - realtime players by country, one entry per game;
-// cities split the countries with several time zones, players without a known city
-// stay in the country's main one
+// Two modes: by country (one dot each, at its main city) and by time zone, where cities
+// split the big countries; a player without a known city stays in the country's main zone.
+let mapMode = store('gp.map') === 'zones' ? 'zones' : 'lands', mapGames = null;
+function setMapMode(m) {
+  mapMode = m; store('gp.map', m);
+  document.querySelectorAll('#mapMode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
+  if (mapGames) renderMap(mapGames);
+}
+document.querySelectorAll('#mapMode button').forEach(b => b.onclick = () => setMapMode(b.dataset.mode));
+setMapMode(mapMode);
 function renderMap(games) {
+  mapGames = games;
+  const split = mapMode === 'zones';
   const failed = games.length && games.every(g => !Array.isArray(g.rows));
   const M = window.WORLD, by = new Map(); let lost = 0;
   games.forEach(g => (Array.isArray(g.rows) ? g.rows : []).forEach(r => {
     const n = num(r.activeUsers); if (!n) return;
     if (!isCode(r.countryId)) { lost += n; return; }
     const parts = new Map(); let left = n;
-    (Array.isArray(g.cities) ? g.cities : []).forEach(x => {
+    (split && Array.isArray(g.cities) ? g.cities : []).forEach(x => {
       const z = x.countryId === r.countryId && cityZone(x.countryId, x.city), k = z ? Math.min(left, num(x.activeUsers)) : 0;
       if (k) { parts.set(z, (parts.get(z) || 0) + k); left -= k; }
     });
@@ -687,17 +696,10 @@ function renderMap(games) {
   }).join('');
   $('map').innerHTML = `<svg viewBox="0 0 ${M.w} ${M.h}" role="img" aria-label="Карта: где сейчас играют"><path class="land" d="${M.land}"/><path class="night" d="${edge}L${M.w} ${pole}L0 ${pole}Z"/>${dots}</svg>`;
   const sum = f => list.filter(f).reduce((a, c) => a + c.n, 0);
-  $('mapLegend').innerHTML = `<span><i class="sw day"></i>сейчас день: <b>${fmt(sum(c => c.p && c.day))}</b></span><span><i class="sw dark"></i>сейчас ночь: <b>${fmt(sum(c => c.p && !c.day))}</b></span><span>стран: ${new Set(list.map(c => c.id)).size}</span>${lost ? `<span>страна неизвестна: ${fmt(lost)}</span>` : ''}<span>время местное, по городу игрока; если город неизвестен — по главному городу страны</span>`;
-  // the whole country in one row; with several time zones: from the earliest to the latest time there
-  const lands = new Map();
-  list.forEach(c => { const l = lands.get(c.id) || lands.set(c.id, {id: c.id, n: 0, parts: []}).get(c.id); l.n += c.n; if (c.p) l.parts.push(c); });
-  const clock = l => {
-    const a = [...l.parts].sort((x, y) => offsetOf(x.p[2]) - offsetOf(y.p[2]));
-    return `${l.parts[0].day ? '☀️' : '🌙'} ${[...new Set([a[0].time, a[a.length - 1].time])].join('–')}`;
-  };
-  $('zones').innerHTML = [...zones.values()].filter(z => z.off !== null).sort((a, b) => b.n - a.n).map(z =>
-    `<div><p><b>${z.time}</b><span>${fromKyiv(z.off)}</span><b>${fmt(z.n)}</b></p>${z.list.map(c => `${esc(regionName(c.id))} ${fmt(c.n)}`).join(', ')}</div>`).join('');
-  $('lands').innerHTML = [...lands.values()].sort((a, b) => b.n - a.n).map(l => `<div><span>${flagOf(l.id)}</span><span class="nm">${esc(regionName(l.id))}</span><span class="tm">${l.parts.length ? clock(l) : ''}</span><b>${fmt(l.n)}</b></div>`).join('') || `<p class="empty">${failed ? 'Не удалось загрузить' : 'Сейчас никто не играет'}</p>`;
+  $('mapLegend').innerHTML = `<span><i class="sw day"></i>сейчас день: <b>${fmt(sum(c => c.p && c.day))}</b></span><span><i class="sw dark"></i>сейчас ночь: <b>${fmt(sum(c => c.p && !c.day))}</b></span><span>стран: ${new Set(list.map(c => c.id)).size}</span>${lost ? `<span>страна неизвестна: ${fmt(lost)}</span>` : ''}<span>${split ? 'время — по городу игрока' : 'время — по главному городу страны'}</span>`;
+  const row = c => `<div><span>${flagOf(c.id)}</span><span class="nm">${esc(regionName(c.id))}</span><span class="tm">${c.p ? `${c.day ? '☀️' : '🌙'}${split ? '' : ' ' + c.time}` : ''}</span><b>${fmt(c.n)}</b></div>`;
+  $('lands').innerHTML = (split ? [...zones.values()].sort((a, b) => b.n - a.n).map(z =>
+    `<div class="z"><span>${z.off === null ? 'время неизвестно' : `${z.time}<small>${fromKyiv(z.off)}</small>`}</span><b>${fmt(z.n)}</b></div>` + z.list.map(row).join('')) : list.map(row)).join('') || `<p class="empty">${failed ? 'Не удалось загрузить' : 'Сейчас никто не играет'}</p>`;
 }
 
 // ---------------------------------------------------------------- numbers
@@ -764,7 +766,7 @@ async function loadRealtime(force) {
 
 // ---------------------------------------------------------------- AI texts
 
-let ai = {}, aiBusy = '', aiErr = '';
+let ai = {}, aiBusy = '', aiErr = '', aiMsg = '', aiMsgTab = '';
 async function loadAI() {
   try { ai = await GA4.aiTexts(props.map(p => p.id)); aiErr = ''; } catch (e) { aiErr = e.message; }
   renderAI();
@@ -772,18 +774,20 @@ async function loadAI() {
 function renderAI() {
   const all = current === ALL, a = ai[current], pc = v => Math.round(v * 100) + '%';
   const when = t => new Date(t).toLocaleString('ru-RU', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
-  $('aiAsk').hidden = all || !GA4.signedIn();
-  $('aiAsk').disabled = !!aiBusy; $('aiAsk').textContent = aiBusy ? 'Пишет, до минуты…' : a ? 'Написать заново' : 'Написать сейчас';
+  const msg = aiMsgTab === current ? aiMsg : '';   // about the last press, on the tab where it was
+  $('aiAsk').hidden = !GA4.signedIn();
+  const period = a => a.days === 1 ? 'за вчера' : `за ${a.days} дней`;
+  $('aiAsk').disabled = !!aiBusy; $('aiAsk').textContent = aiBusy || 'Сделать выжимку';
   if (all) {
     const list = props.filter(p => ai[p.id] && ai[p.id].summary);
-    $('aiNote').textContent = 'ИИ пишет два раза в день, к 12 и к 19, нажми на игру — откроются подробности';
-    $('aiBody').innerHTML = list.length ? `<div class="each">${list.map(p => `<button type="button" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><span>${esc(ai[p.id].summary)}</span></button>`).join('')}</div>`
-      : `<div class="empty">${aiErr ? 'Не удалось загрузить: ' + esc(aiErr) : 'Текстов пока нет: ИИ пишет их каждое утро.'}</div>`;
+    $('aiNote').textContent = 'ИИ пишет два раза в день, к 12 и к 19, нажми на игру — откроются подробности' + (msg && ' · ' + msg);
+    $('aiBody').innerHTML = list.length ? `<div class="each">${list.map(p => `<button type="button" data-id="${esc(p.id)}"><b>${esc(p.name)}<small>${period(ai[p.id])}, ${when(ai[p.id].at)}</small></b><span>${esc(ai[p.id].summary)}</span></button>`).join('')}</div>`
+      : `<div class="empty">${aiErr ? 'Не удалось загрузить: ' + esc(aiErr) : 'Текстов пока нет, нажми «Сделать выжимку».'}</div>`;
     $('aiBody').querySelectorAll('button').forEach(b => b.onclick = () => { select(b.dataset.id); scrollTo(0, 0); });
     return;
   }
-  $('aiNote').textContent = a ? `ИИ, ${when(a.at)} · данные за ${a.days} дней` : '';
-  if (!a) { $('aiBody').innerHTML = `<div class="empty">${aiErr ? 'Не удалось загрузить: ' + esc(aiErr) : 'Текста пока нет: ИИ пишет его каждое утро.'}</div>`; return; }
+  $('aiNote').textContent = a ? `ИИ, ${when(a.at)} · данные ${period(a)}${msg && ' · ' + msg}` : '';
+  if (!a) { $('aiBody').innerHTML = `<div class="empty">${aiErr ? 'Не удалось загрузить: ' + esc(aiErr) : 'Текста пока нет, нажми «Сделать выжимку».'}</div>`; return; }
   if (a.few) { $('aiBody').innerHTML = `<div class="empty">Мало данных: ${fmt(a.installs)} ${plural(a.installs, 'установка', 'установки', 'установок')} за ${a.days} дней. Для выводов нужно хотя бы 30.</div>`; return; }
   const col = (t, items) => items.length ? `<div><h3>${t}</h3><ul>${items.map(x => `<li>${x}</li>`).join('')}</ul></div>` : '';
   $('aiBody').innerHTML = `<p class="sum">${esc(a.summary)}</p><div class="cols">` +
@@ -791,8 +795,18 @@ function renderAI() {
     `<p class="foot">${a.by === 'ai' ? 'Проценты посчитаны по GA4. Причины — догадки ИИ по этим цифрам: самих игроков никто не спрашивал.' : 'ИИ сегодня не справился с текстом, здесь только цифры.'}</p>`;
 }
 $('aiAsk').onclick = async () => {
-  const id = current; aiBusy = id; renderAI();
-  try { ai[id] = await GA4.aiAsk(id); aiErr = ''; } catch (e) { fail(e); aiErr = e.message; }
+  // this game, or all of them, three at a time; the server keeps a text younger than 10 minutes
+  const ids = current === ALL ? props.map(p => p.id) : [current], todo = [...ids]; let done = 0, fresh = 0, bad = 0;
+  const show = () => { aiBusy = ids.length > 1 ? `Пишет: ${done} из ${ids.length}…` : 'Пишет, до минуты…'; renderAI(); };
+  aiErr = aiMsg = ''; aiMsgTab = current; show();
+  await Promise.all([1, 2, 3].map(async () => {
+    for (let id; (id = todo.shift());) {
+      const old = (ai[id] || {}).at;
+      try { const r = await GA4.aiAsk(id); if (r.at === old) fresh++; ai[id] = r; } catch (e) { bad++; aiErr = e.message; fail(e); }
+      done++; show();
+    }
+  }));
+  aiMsg = [bad && `не получилось: ${bad}`, fresh && (ids.length > 1 ? `уже свежие: ${fresh}` : 'выжимка свежая, новую можно через 10 минут')].filter(Boolean).join(', ');
   aiBusy = ''; renderAI();
 };
 
