@@ -12,7 +12,8 @@ as a tab.
   fewer than 100 installs that day gets 7 or 28 days. All percentages are computed by the
   server; a text with a number that isn't in the data is thrown away.
 - Both kinds of tab open with who is playing now: a world map with day and
-  night, switched between players by country and by time zone (`world.js`). Countries with several
+  night, switched between players by country and by time zone (`world.js`): vertical strips
+  with the number of players in each, without countries. Countries with several
   time zones are split by the player's city (`cities.js`, data: GeoNames, CC BY 4.0);
   a player whose city GA4 doesn't tell is counted at the country's main city.
 - "Все игры" (first tab): totals for the period (players per day, new, time in
