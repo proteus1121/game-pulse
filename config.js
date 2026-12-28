@@ -31,6 +31,7 @@ window.GAME_PULSE = {
     ['549835753', 'Zombie'],
     ['566283544', 'Консьерж'],
     ['571114480', 'Deep Raid'],
+    ['571892805', 'Толкательница'],
   ],
 
   // Counted per game on the "all games" tab.
@@ -314,6 +315,22 @@ window.GAME_PULSE = {
     ad_rewarded_offer: 'Предложили видео за награду',
     replay_open: 'Deep Raid: открыл повтор погружения',
     replay_ready: 'Deep Raid: повтор готов к отправке',
+    // Толкательница (oshiya)
+    day_start: 'Толкательница: начал день (day, line, again = переигрывает, first = впервые)',
+    first_put: 'Толкательница: впервые посадил пассажира (seconds от запуска)',
+    day_end: 'Толкательница: поезд уехал (pct, stars, seconds, left, shoves, misses, tools)',
+    day_leave: 'Толкательница: вышел в меню посреди дня (day, pct, seconds)',
+    day_pause: 'Толкательница: свернул игру посреди дня (day, pct, seconds)',
+    line_end: 'Толкательница: прошёл ветку',
+    rank_up: 'Толкательница: новое звание',
+    tool_use: 'Толкательница: применил приём (tool, lv, day)',
+    upgrade: 'Толкательница: прокачал приём (tool, lv, coins)',
+    build: 'Толкательница: построил на станции (place, lv, coins)',
+    vend_use: 'Толкательница: купил в автомате (item)',
+    away_gift: 'Толкательница: забрал доход за время вне игры',
+    screen_open: 'Толкательница: открыл экран (shop / yard / album)',
+    lang_change: 'Толкательница: сменил язык',
+    sound_switch: 'Толкательница: включил / выключил звук',
   },
 
   // Cache lifetimes (seconds). Reports are also kept in localStorage, so a
