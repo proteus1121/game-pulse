@@ -4,7 +4,10 @@ import {CFG} from './config.js';
 import {login, readSession, makeSession, gaToken} from './auth.js';
 import {collect} from './facts.js';
 import {explain} from './ai.js';
+import {mine, saveNote, deleteNote, setTier, Bad} from './mine.js';
 
+// Changes of the owner's own notes and ratings; each answers with the whole fresh copy.
+const MINE = {'mine/note': saveNote, 'mine/note/delete': deleteNote, 'mine/tier': setTier};
 const DATA = 'https://analyticsdata.googleapis.com/v1beta/', ADMIN = 'https://analyticsadmin.googleapis.com/v1beta/';
 
 function cors(req, env) {
@@ -86,6 +89,13 @@ export default {
       if (path === 'ai' && req.method === 'GET') {
         const ids = (url.searchParams.get('ids') || '').split(',').filter(x => /^\d+$/.test(x)).slice(0, 40);
         return json((await Promise.all(ids.map(id => env.KV.get('ai:' + id, 'json')))).filter(Boolean));
+      }
+      const owner = s.email.toLowerCase();
+      if (path === 'mine' && req.method === 'GET') return json(await mine(env, owner));
+      if (Object.hasOwn(MINE, path) && req.method === 'POST') {
+        try { await MINE[path](env, owner, await req.json()); }
+        catch (e) { if (e instanceof Bad) return json({error: {message: e.message}}, 400); throw e; }
+        return json(await mine(env, owner));
       }
       const m = path.match(/^ai\/(\d+)$/);
       if (m && req.method === 'POST') {

@@ -194,6 +194,35 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
 .ai .each button:hover { background: var(--accent-soft); }
 @media (max-width: 760px) { .ai .each button { grid-template-columns: 1fr; } }
 
+/* ---------- own rating and notes */
+#mineGrid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
+.tier-s { --t: #ff7b7b; } .tier-a { --t: #ffb366; } .tier-b { --t: #ffdc73; } .tier-c { --t: #8fdc8a; } .tier-d { --t: #7fb8f5; }
+.tiers { display: flex; flex-direction: column; gap: 4px; }
+.trow { display: grid; grid-template-columns: 52px 1fr; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--panel2); min-height: 48px; }
+.trow .let { font: 700 20px var(--sans); color: #17202b; background: var(--t); border: 0; padding: 0; cursor: default; }
+.trow.none .let { font: 500 11px var(--sans); color: var(--muted); background: transparent; border-right: 1px solid var(--line); }
+.trow .in { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; align-items: center; }
+.tiers.pick .let { cursor: pointer; } .tiers.pick .trow:hover, .trow.over { border-color: var(--accent); background: var(--accent-soft); }
+.tchip { font: 500 13px var(--sans); color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: grab; display: inline-flex; gap: 7px; align-items: center; }
+.tchip i { width: 8px; height: 8px; border-radius: 50%; }
+.tchip:hover, .tchip[aria-pressed="true"] { border-color: var(--accent); } .tchip[aria-pressed="true"] { background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+.rate { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 14px; }
+.rate button { font: 700 14px var(--sans); width: 36px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); cursor: pointer; }
+.rate button:hover { border-color: var(--t); } .rate button[aria-pressed="true"] { background: var(--t); border-color: var(--t); color: #17202b; }
+.nform { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.nform textarea, .nform select, .nform input { font: 14px/1.45 var(--sans); color: var(--fg); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.nform textarea { resize: vertical; min-height: 64px; width: 100%; }
+.nform :is(textarea, select, input):focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.nform .r { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; } .nform label { color: var(--muted); font-size: 12.5px; display: inline-flex; gap: 8px; align-items: center; }
+.nform .primary { padding: 8px 16px; font-size: 13px; align-self: auto; margin-left: auto; } .nform .primary:disabled { opacity: .5; }
+.notes { max-height: 420px; overflow-y: auto; }
+.nt { border-top: 1px solid var(--line); padding: 10px 2px; }
+.nt .tx { white-space: pre-wrap; overflow-wrap: anywhere; }
+.nt .m { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.nt .m b { color: var(--fg); font-weight: 600; } .nt .due { color: var(--warn); font-weight: 600; }
+.link { font: 500 12px var(--sans); color: var(--accent); background: none; border: 0; padding: 2px 0; cursor: pointer; } .link:hover { text-decoration: underline; } .link.del { color: var(--bad); }
+.banner.rem { flex-direction: column; align-items: stretch; flex-wrap: nowrap; } .banner.rem .nt:first-of-type { border-top: 0; } .banner.rem .nt { padding: 6px 0; }
+
 /* ---------- live map */
 .livemap { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 20px; }
 .map { position: relative; border-radius: 12px; overflow: hidden; background: var(--sea); border: 1px solid var(--line); align-self: start; }
@@ -272,6 +301,8 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
   </div>
   <div class="banner" id="quotaBanner" hidden><span id="quotaText"></span></div>
 
+  <div class="banner rem" id="due" hidden></div>
+
   <main id="app" hidden style="display:contents">
     <!-- live -->
     <section class="panel hero" id="hero">
@@ -294,12 +325,35 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
       <div id="aiBody"></div>
     </section>
 
+    <!-- the owner's own rating and notes (server/src/mine.js) -->
+    <section class="grid" id="mineGrid" hidden>
+      <div class="panel" id="tierPanel">
+        <div class="ph"><h2>Рейтинг игр</h2><span class="note">перетащи игру в строку или нажми на игру, а потом на строку</span></div>
+        <div class="tiers" id="tiers"></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><h2>Заметки</h2><span class="note" id="notesNote"></span></div>
+        <div class="rate" id="rate" role="group" aria-label="Рейтинг игры"></div>
+        <form class="nform" id="noteForm">
+          <textarea id="noteText" maxlength="4000" required placeholder="Что запомнить об игре" aria-label="Текст заметки"></textarea>
+          <div class="r">
+            <select id="noteGame" aria-label="Игра"></select>
+            <label>Напомнить <input type="date" id="noteDate"></label>
+            <button class="ghost" id="noteCancel" type="button" hidden>Отмена</button>
+            <button class="primary" id="noteSave" type="submit">Добавить</button>
+          </div>
+        </form>
+        <p class="err" id="mineErr" role="alert" hidden></p>
+        <div class="notes" id="notes"></div>
+      </div>
+    </section>
+
     <!-- all games -->
     <section class="grid" id="ovGrid">
       <div class="panel wide">
         <div class="ph"><h2>Игры рядом</h2><span class="note" id="ovNote"></span></div>
         <div class="tbl" id="ovTable"></div>
-        <p class="foot">«В день» — среднее за день выбранного периода. Время — сколько в среднем за день проводит в игре один игрок. Процент — изменение к предыдущему такому же периоду. Нажми на строку — откроется игра.</p>
+        <p class="foot">«В день» — среднее за день выбранного периода. Время — сколько в среднем за день проводит в игре один игрок. Процент — изменение к предыдущему такому же периоду<span id="ovSame"></span>. Нажми на строку — откроется игра.</p>
       </div>
       <div class="panel wide">
         <div class="ph"><h2>Игроки в день</h2><span class="note" id="ovDaysNote"></span></div>
@@ -450,9 +504,15 @@ function setStatus() {
 
 // ---------------------------------------------------------------- nav
 
+// Who has more players right now goes first; equal ones keep the order of config.js. The
+// last counts are remembered, so the tabs don't jump when the page opens.
+let online = {};
+try { online = JSON.parse(store('gp.online')) || {}; } catch {}
+const nowOf = (rt, id) => rt && rt[id] && Array.isArray(rt[id].now) ? num((rt[id].now[0] || {}).activeUsers) : null;
 function renderTabs(rt) {
-  $('tabs').innerHTML = `<button type="button" data-id="${ALL}" aria-pressed="${current === ALL}">Все игры</button>` + props.map(p => {
-    const n = rt && rt[p.id] && Array.isArray(rt[p.id].now) ? num((rt[p.id].now[0] || {}).activeUsers) : null;
+  if (rt) { props.forEach(p => { const n = nowOf(rt, p.id); if (n != null) online[p.id] = n; }); store('gp.online', JSON.stringify(online)); }
+  $('tabs').innerHTML = `<button type="button" data-id="${ALL}" aria-pressed="${current === ALL}">Все игры</button>` + [...props].sort((a, b) => num(online[b.id]) - num(online[a.id])).map(p => {
+    const n = nowOf(rt, p.id);
     return `<button type="button" data-id="${esc(p.id)}" aria-pressed="${p.id === current}" title="${esc(p.account)} · ${esc(p.id)}"><i class="gd" style="background:${colorOf(p.id)}"></i>${esc(p.name)}${n ? ` <span class="live">${n}</span>` : ''}</button>`;
   }).join('');
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => select(b.dataset.id));
@@ -462,14 +522,23 @@ let lastRtAll = null;
 function renderPeriods() {
   $('periods').innerHTML = Object.entries(PERIODS).map(([k, p]) => `<button type="button" data-p="${k}" aria-pressed="${k === period}">${p.btn}</button>`).join('');
   $('periods').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.p !== period) { period = b.dataset.p; store('gp.period', period); renderPeriods(); loadReports(); } });
-  $('periodNote').textContent = 'Сравнение — с периодом ' + PERIODS[period].prev + '. Отчёты GA4 отстают от «сейчас» на 1–3 часа.';
+  renderPeriodNote();
+}
+const hh = h => String(h).padStart(2, '0') + ':00';
+// d: the loaded report; same_to is the hour up to which today is compared with yesterday
+function renderPeriodNote(d) {
+  const to = d && d.same_to;
+  $('periodNote').textContent = period !== 'today' ? 'Сравнение — с периодом ' + PERIODS[period].prev + '. Отчёты GA4 отстают от «сейчас» на 1–3 часа.'
+    : (to ? `Игроки, новые и время в игре сравниваются с теми же часами вчера: 00:00–${hh(to)} по часам GA4 (он отстаёт примерно на 2 часа).`
+      : to === 0 ? 'День только начался: игроков, новых и время в игре сравним с теми же часами вчера после 03:00 по часам GA4.' : 'Игроки, новые и время в игре сравниваются с теми же часами вчера.') + ' Остальное — со всем вчерашним днём.';
+  $('ovSame').textContent = period === 'today' ? '; игроки, новые и время — к тем же часам вчера' : '';
 }
 
 function select(id) {
-  current = id; store('gp.property', id); renderTabs(lastRtAll);
+  current = id; store('gp.property', id); renderTabs(lastRtAll); editNote(null);
   $('ovGrid').hidden = id !== ALL; $('gameGrid').hidden = id === ALL;
   $('rtSide').innerHTML = ''; $('rtTotal').textContent = '–';
-  renderAI(); loadRealtime(); loadReports();
+  picked = delAsk = null; renderMine(); renderAI(); loadRealtime(); loadReports();
 }
 
 // ---------------------------------------------------------------- tooltip
@@ -577,12 +646,20 @@ function hbars(rows, opt = {}) {
     `<div class="hrow"><span class="lab" title="${esc(lab)}">${esc(lab)}</span><span class="track"><span class="fill" style="width:${v / max * 100}%"></span></span><span class="v">${fmt(v)}${extra ? `<small>${esc(extra)}</small>` : ''}</span></div>`).join('') + '</div>';
 }
 
-function delta(cur, prev, bad) {
+// was: what the numbers were, instead of just the previous one
+function delta(cur, prev, bad, was) {
   if (!prev || cur == null) return '';
   const d = (cur - prev) / prev * 100;
   if (!isFinite(d)) return '';
   const r = Math.round(d), cls = Math.abs(r) < 2 ? 'flat' : (r > 0) !== !!bad ? 'up' : 'down';
-  return `<span class="pill ${cls}" title="было ${fmt1(prev)}">${r > 0 ? '+' : ''}${r}%</span>`;
+  return `<span class="pill ${cls}" title="${esc(was || 'было ' + fmt1(prev))}">${r > 0 ? '+' : ''}${r}%</span>`;
+}
+// Players, new and time in game: k of stats().cmp. Today it's the same hours of both days.
+const CMP = {dau: v => fmt(v, v < 10 && v % 1 ? 1 : 0), newUsers: v => fmt(v), time: mins};
+function deltaSame(cmp, k, to) {
+  if (!cmp) return '';
+  const f = CMP[k], a = cmp.cur[k], b = cmp.prev[k];
+  return delta(a, b, false, period === 'today' ? `00:00–${hh(to)}: сегодня ${f(a)}, вчера ${f(b)}` : `было ${f(b)}`);
 }
 const icons = {play: '👤', time: '⏱', ads: '📺', money: '💳', review: '★', leave: '🗑', new: '✦'};
 function tile(k, icon, label, val, unit, sub) {
@@ -758,7 +835,14 @@ function stats(d, D) {
       quits: G.quit.reduce((a, x) => a + n(x), 0), crashes: G.crash.reduce((a, x) => a + n(x), 0), ev: e,
     };
   };
-  return {cur: one('cur', D.cur_days), prev: one('prev', D.prev_days)};
+  const cur = one('cur', D.cur_days), prev = one('prev', D.prev_days);
+  // what players, new and time are compared by: today only by the hours GA4 has counted, null without them
+  let cmp = {cur, prev};
+  if (D.period === 'today') {
+    const same = k => { const r = d.same.find(x => x.dateRange === k) || {}, u = num(r.activeUsers); return {dau: u, playerDays: u, newUsers: num(r.newUsers), time: u ? num(r.userEngagementDuration) / u : 0}; };
+    cmp = Array.isArray(d.same) ? {cur: same('cur'), prev: same('prev')} : null;
+  }
+  return {cur, prev, cmp};
 }
 
 // ---------------------------------------------------------------- loaders
@@ -838,6 +922,116 @@ $('aiAsk').onclick = async () => {
   aiBusy = ''; renderAI();
 };
 
+// ---------------------------------------------------------------- own rating and notes
+
+const TIERS = ['S', 'A', 'B', 'C', 'D'];
+let own = null, mineSeq = 0, picked = null, editing = null, delAsk = null;
+const isoToday = () => new Date().toLocaleDateString('en-CA');
+const isDue = n => !!n.remind && n.remind <= isoToday();
+const dayOf = s => s.split('-').reverse().join('.');
+
+function mineError(e) {
+  if (e instanceof GA4.NeedLogin) fail(e);
+  $('mineErr').hidden = !e; $('mineErr').textContent = e ? 'Не получилось: ' + (e instanceof GA4.NeedLogin ? 'нужно войти снова' : e.message) : '';
+}
+// Answers can come out of order: only the last request counts.
+async function mineAsk(ask) {
+  const seq = ++mineSeq;
+  try { const r = await ask(); if (seq === mineSeq) { own = r; mineError(null); renderMine(); } return true; }
+  catch (e) { if (seq === mineSeq) mineError(e); return false; }
+}
+const loadMine = () => GA4.signedIn() ? mineAsk(GA4.mine) : null;
+
+async function setTier(game, tier) {
+  if (!own || (own.tiers[game] || null) === tier) return;
+  if (tier) own.tiers[game] = tier; else delete own.tiers[game];   // shown at once
+  renderMine();
+  if (!await mineAsk(() => GA4.mineSet('tier', {game, tier}))) {
+    // not saved: show what the server has, but keep the message
+    try { own = await GA4.mine(); renderMine(); } catch {}
+  }
+}
+
+function renderMine() {
+  const all = current === ALL;
+  $('mineGrid').hidden = !props.length; $('tierPanel').hidden = !all; $('rate').hidden = all; $('noteGame').hidden = !all;
+  $('noteSave').disabled = !own;
+  if (!own) { $('tiers').innerHTML = $('rate').innerHTML = $('notes').innerHTML = ''; $('due').hidden = true; return; }
+  if (all) renderTiers();
+  else {
+    const t = own.tiers[current];
+    $('rate').innerHTML = '<span class="note">Рейтинг</span>' + TIERS.map(x => `<button type="button" class="tier-${x.toLowerCase()}" data-t="${x}" aria-pressed="${x === t}"${x === t ? ' title="Нажми ещё раз, чтобы убрать"' : ''}>${x}</button>`).join('');
+    $('rate').querySelectorAll('button').forEach(b => b.onclick = () => setTier(current, own.tiers[current] === b.dataset.t ? null : b.dataset.t));
+  }
+  renderNotes();
+}
+function renderTiers() {
+  const row = t => {
+    const list = props.filter(p => (own.tiers[p.id] || null) === t);
+    return `<div class="trow ${t ? 'tier-' + t.toLowerCase() : 'none'}" data-t="${t || ''}"><button type="button" class="let" aria-label="${t ? 'Рейтинг ' + t : 'Без рейтинга'}">${t || 'без рейтинга'}</button><div class="in">${list.map(p =>
+      `<button type="button" class="tchip" draggable="true" data-id="${esc(p.id)}" aria-pressed="${picked === p.id}"><i style="background:${colorOf(p.id)}"></i>${esc(p.name)}</button>`).join('')}</div></div>`;
+  };
+  const box = $('tiers');
+  box.classList.toggle('pick', !!picked);
+  box.innerHTML = TIERS.map(row).join('') + row(null);
+  box.querySelectorAll('.tchip').forEach(c => {
+    c.onclick = e => { e.stopPropagation(); picked = picked === c.dataset.id ? null : c.dataset.id; renderTiers(); };
+    c.ondragstart = e => { e.dataTransfer.setData('text/plain', c.dataset.id); e.dataTransfer.effectAllowed = 'move'; };
+  });
+  const put = (id, r) => { picked = null; if (props.some(p => p.id === id)) setTier(id, r.dataset.t || null); renderTiers(); };
+  box.querySelectorAll('.trow').forEach(r => {
+    r.onclick = () => { if (picked) put(picked, r); };
+    r.ondragover = e => { e.preventDefault(); r.classList.add('over'); };
+    r.ondragleave = e => { if (!r.contains(e.relatedTarget)) r.classList.remove('over'); };
+    r.ondrop = e => { e.preventDefault(); r.classList.remove('over'); put(e.dataTransfer.getData('text/plain'), r); };
+  });
+}
+
+function noteHtml(n, withGame, inBanner) {
+  const made = new Date(n.created).toLocaleDateString('ru-RU', {day: '2-digit', month: '2-digit', year: 'numeric'});
+  return `<div class="nt" data-id="${esc(n.id)}"><div class="tx">${esc(n.text)}</div><div class="m">${withGame ? `<b>${esc(nameOf(n.game))}</b>` : ''}<span>${made}</span>` +
+    (n.remind ? `<span class="${isDue(n) ? 'due' : ''}">⏰ ${dayOf(n.remind)}</span>` : '') +
+    (isDue(n) ? '<button type="button" class="link" data-a="done" title="Напоминание уйдёт, заметка останется">Готово</button>' : '') +
+    (inBanner ? '<button type="button" class="link" data-a="open">Открыть игру</button>'
+      : `<button type="button" class="link" data-a="edit">Изменить</button><button type="button" class="link del" data-a="del">${delAsk === n.id ? 'Точно удалить?' : 'Удалить'}</button>`) + '</div></div>';
+}
+function renderNotes() {
+  const all = current === ALL, due = own.notes.filter(isDue).sort((a, b) => a.remind < b.remind ? -1 : 1);
+  // the reminders whose day has come first, then the newest
+  const list = own.notes.filter(n => all || n.game === current).sort((a, b) => isDue(b) - isDue(a) || b.created - a.created);
+  $('notesNote').textContent = all ? 'по всем играм' : nameOf(current);
+  $('notes').innerHTML = list.map(n => noteHtml(n, all)).join('') || '<div class="empty">Заметок пока нет</div>';
+  $('due').hidden = !due.length;
+  $('due').innerHTML = due.length ? '<b>Пора вспомнить</b>' + due.map(n => noteHtml(n, true, true)).join('') : '';
+  document.querySelectorAll('#notes [data-a], #due [data-a]').forEach(b => b.onclick = () => {
+    const n = own.notes.find(x => x.id === b.closest('.nt').dataset.id), a = b.dataset.a;
+    if (a === 'open') return select(props.some(p => p.id === n.game) ? n.game : ALL);
+    if (a === 'edit') return editNote(n);
+    if (a === 'done') return void mineAsk(() => GA4.mineSet('note', {id: n.id, game: n.game, text: n.text, remind: null}));
+    if (delAsk !== n.id) { delAsk = n.id; return renderNotes(); }
+    delAsk = null; if (editing === n.id) editNote(null);
+    mineAsk(() => GA4.mineSet('note/delete', {id: n.id}));
+  });
+}
+// Puts a note into the form, null brings back a new one. A new note being typed isn't lost on a tab switch.
+function editNote(n) {
+  if (!n && !editing) return;
+  editing = n ? n.id : null;
+  $('noteText').value = n ? n.text : ''; $('noteDate').value = n && n.remind || ''; $('noteGame').value = n ? n.game : '';
+  $('noteSave').textContent = n ? 'Сохранить' : 'Добавить'; $('noteCancel').hidden = !n;
+  if (n) $('noteText').focus();
+}
+$('noteCancel').onclick = () => editNote(null);
+$('noteForm').onsubmit = async e => {
+  e.preventDefault();
+  const game = current === ALL ? $('noteGame').value : current;
+  if (!game) return mineError(new Error('выбери игру'));
+  $('noteSave').disabled = true;
+  const ok = await mineAsk(() => GA4.mineSet('note', {id: editing, game, text: $('noteText').value, remind: $('noteDate').value || null}));
+  $('noteSave').disabled = false;
+  if (ok) { editing = null; $('noteForm').reset(); $('noteSave').textContent = 'Добавить'; $('noteCancel').hidden = true; }
+};
+
 let reportSeq = 0;
 // Without a session this still shows the saved copy.
 async function loadReports(force) {
@@ -863,12 +1057,17 @@ async function loadOverview(seq, force) {
   const sumOf = (k, f) => Object.values(S).reduce((a, s) => a + (s[k][f] || 0), 0);
   const c = f => sumOf('cur', f), p = f => sumOf('prev', f);
   const timeC = c('playerDays') ? Object.values(S).reduce((a, s) => a + s.cur.time * s.cur.playerDays, 0) / c('playerDays') : 0;
-  const timeP = p('playerDays') ? Object.values(S).reduce((a, s) => a + s.prev.time * s.prev.playerDays, 0) / p('playerDays') : 0;
+  const cmps = Object.values(S).map(s => s.cmp).filter(Boolean), side = k => {
+    const sum = f => cmps.reduce((a, x) => a + f(x[k]), 0), pd = sum(x => x.playerDays);
+    return {dau: sum(x => x.dau), newUsers: sum(x => x.newUsers), time: pd ? sum(x => x.time * x.playerDays) / pd : 0};
+  };
+  const cmp = cmps.length ? {cur: side('cur'), prev: side('prev')} : null, to = ov.same_to;
+  renderPeriodNote(ov);
   const rev = c('revenue');
   $('tiles').innerHTML = [
-    tile('play', icons.play, 'Игроков в день', fmt(c('dau')), '', `${delta(c('dau'), p('dau'))} всего ${fmt(c('users'))} ${P.where}`),
-    tile('play', icons.new, 'Новых игроков', fmt(c('newUsers')), '', delta(c('newUsers'), p('newUsers'))),
-    tile('play', icons.time, 'Время в игре', mins(timeC), '', `${delta(timeC, timeP)} на игрока в день`),
+    tile('play', icons.play, 'Игроков в день', fmt(c('dau')), '', `${deltaSame(cmp, 'dau', to)} всего ${fmt(c('users'))} ${P.where}`),
+    tile('play', icons.new, 'Новых игроков', fmt(c('newUsers')), '', deltaSame(cmp, 'newUsers', to)),
+    tile('play', icons.time, 'Время в игре', mins(timeC), '', `${deltaSame(cmp, 'time', to)} на игрока в день`),
     tile('ads', icons.ads, 'Реклама', fmt(c('ads')), '', `${delta(c('ads'), p('ads'))} ${fmt1(c('playerDays') ? c('ads') / c('playerDays') : 0)} на игрока в день`),
     tile('money', icons.money, 'Покупки', fmt(c('bought')), '', `${delta(c('bought'), p('bought'))} ${rev ? money(rev) : ''}`),
     tile('review', icons.review, 'Просили оценить', fmt(c('askU')), 'игроков', `${delta(c('askU'), p('askU'))} окно Play: ${fmt(c('flowU'))}`),
@@ -876,18 +1075,19 @@ async function loadOverview(seq, force) {
   ].join('');
 
   // table
-  const rtN = id => lastRtAll && lastRtAll[id] && Array.isArray(lastRtAll[id].now) ? num((lastRtAll[id].now[0] || {}).activeUsers) : null;
+  const rtN = id => nowOf(lastRtAll, id);
   const R = id => retRates(ret[id]);
   const td = (v, prev, bad, small) => `<td class="n">${v}${small ? `<small>${small}</small>` : ''}${prev !== undefined ? `<small>${delta(...prev, bad) || '&nbsp;'}</small>` : ''}</td>`;
+  const tdSame = (v, cmp, k) => `<td class="n">${v}<small>${deltaSame(cmp, k, to) || '&nbsp;'}</small></td>`;
   const rows = props.map(pp => {
     const s = S[pp.id], err = ov.games[pp.id] && ov.games[pp.id]._error;
     if (!s) return `<tr><td class="game"><i class="gd" style="background:${colorOf(pp.id)}"></i>${esc(pp.name)}</td><td colspan="9" class="err">${esc(err || 'нет данных')}</td></tr>`;
     const a = s.cur, b = s.prev, r = R(pp.id);
     return `<tr class="click ${a.playerDays ? '' : 'quiet'}" data-id="${esc(pp.id)}"><td class="game"><i class="gd" style="background:${colorOf(pp.id)}"></i>${esc(pp.name)}</td>
       <td class="n">${rtN(pp.id) == null ? '–' : fmt(rtN(pp.id))}</td>
-      ${td(fmt(a.dau, a.dau < 10 ? 1 : 0), [a.dau, b.dau])}
-      ${td(fmt(a.newUsers), [a.newUsers, b.newUsers])}
-      ${td(mins(a.time), [a.time, b.time])}
+      ${tdSame(fmt(a.dau, a.dau < 10 ? 1 : 0), s.cmp, 'dau')}
+      ${tdSame(fmt(a.newUsers), s.cmp, 'newUsers')}
+      ${tdSame(mins(a.time), s.cmp, 'time')}
       ${td(fmt1(a.adsPer), [a.adsPer, b.adsPer])}
       ${td(fmt(a.bought), [a.bought, b.bought], false)}
       ${td(fmt(a.askU), [a.askU, b.askU])}
@@ -957,15 +1157,16 @@ async function loadGame(seq, force) {
 }
 
 function renderGame(d) {
-  const P = PERIODS[period], st = stats(d, d), a = st.cur, b = st.prev;
+  const P = PERIODS[period], st = stats(d, d), a = st.cur, b = st.prev, to = d.same_to;
+  renderPeriodNote(d);
   // a failed load must not look like "nobody played"
   const ok = Array.isArray(d.totals) && Array.isArray(d.days);
   $('gameGrid').hidden = !ok;
   if (!ok) { $('tiles').innerHTML = `<div class="panel err wide">Не удалось загрузить данные: ${esc(d._error || 'нет ответа GA4')}. Нажми «Обновить».</div>`; return; }
   $('tiles').innerHTML = [
-    tile('play', icons.play, 'Игроков в день', fmt(a.dau, a.dau < 10 ? 1 : 0), '', `${delta(a.dau, b.dau)} всего ${fmt(a.users)} ${P.where}`),
-    tile('play', icons.new, 'Новых игроков', fmt(a.newUsers), '', delta(a.newUsers, b.newUsers)),
-    tile('play', icons.time, 'Время в игре', mins(a.time), '', `${delta(a.time, b.time)} на игрока в день · сессия ${mins(a.sessionLen)}`),
+    tile('play', icons.play, 'Игроков в день', fmt(a.dau, a.dau < 10 ? 1 : 0), '', `${deltaSame(st.cmp, 'dau', to)} всего ${fmt(a.users)} ${P.where}`),
+    tile('play', icons.new, 'Новых игроков', fmt(a.newUsers), '', deltaSame(st.cmp, 'newUsers', to)),
+    tile('play', icons.time, 'Время в игре', mins(a.time), '', `${deltaSame(st.cmp, 'time', to)} на игрока в день · сессия ${mins(a.sessionLen)}`),
     tile('ads', icons.ads, 'Реклама', fmt(a.ads), '', `${delta(a.ads, b.ads)} ${fmt1(a.adsPer)} на игрока в день`),
     tile('money', icons.money, 'Покупки', fmt(a.bought), '', `${delta(a.bought, b.bought)} ${a.revenue ? money(a.revenue) : ''} ${a.taps ? 'нажали «купить» ' + fmt(a.tapUsers) : ''}`),
     tile('review', icons.review, 'Просили оценить', fmt(a.askU), 'игроков', `${delta(a.askU, b.askU)} окно Play: ${fmt(a.flowU)}`),
@@ -1131,23 +1332,24 @@ async function start() {
   const saved = store('gp.property');
   current = saved === ALL || props.some(p => p.id === saved) ? saved : ALL;
   const sp = store('gp.period'); if (PERIODS[sp]) period = sp;
-  renderPeriods(); select(current); loadAI();
+  $('noteGame').innerHTML = '<option value="">Игра…</option>' + props.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  renderPeriods(); select(current); loadAI(); loadMine();
 }
 
 // signed in again on an open page
-function renewed() { lastError = ''; if (!props.length) return start(); setStatus(); loadRealtime(true); loadReports(); loadAI(); }
+function renewed() { lastError = ''; if (!props.length) return start(); setStatus(); loadRealtime(true); loadReports(); loadAI(); loadMine(); }
 let started = false;
 $('signinBtn').onclick = () => GA4.signIn().then(boot).catch(e => { $('signinErr').hidden = false; $('signinErr').textContent = e.message; });
 $('reloginBtn').onclick = () => GA4.signIn().then(renewed).catch(e => { fail(e); lastError = e.message; setStatus(); });
 function boot() { started = true; return start(); }
 
 $('signout').onclick = () => { GA4.signOut(); location.reload(); };
-$('refresh').onclick = () => { if (!props.length) return start(); loadRealtime(true); loadReports(true); };
+$('refresh').onclick = () => { if (!props.length) return start(); loadRealtime(true); loadReports(true); loadMine(); };
 
 // Timers only while the page is visible: a background tab costs no quota.
 setInterval(() => { if (!document.hidden) { loadRealtime(); setStatus(); } }, RT_EVERY);
-setInterval(() => { if (!document.hidden) loadReports(); }, REPORTS_EVERY);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && started) { loadRealtime(); loadReports(); } });
+setInterval(() => { if (!document.hidden) { loadReports(); if (own) renderNotes(); } }, REPORTS_EVERY);   // a reminder's day may have come
+document.addEventListener('visibilitychange', () => { if (!document.hidden && started) { loadRealtime(); loadReports(); loadMine(); } });
 
 GA4.initAuth().catch(fail);
 // signed in before: open at once, with the saved data if the session is over

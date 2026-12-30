@@ -87,6 +87,9 @@
   // The AI's texts about removals: {property id: text}; aiAsk() writes a fresh one (at most once in 10 minutes).
   const aiTexts = async ids => Object.fromEntries((await call(API + '/ai?ids=' + ids.join(','))).map(x => [x.id, x]));
   const aiAsk = id => call(API + '/ai/' + id, {});
+  // The owner's notes and S-D ratings, {notes, tiers}; every change answers with the whole fresh copy.
+  const mine = () => call(API + '/mine');
+  const mineSet = (what, body) => call(API + '/mine/' + what, body);
 
   // Compact rows: {h: column names, r: [[values]]} - half the size in localStorage.
   // With two date ranges GA4 adds a dateRange column itself (values 'cur' / 'prev').
@@ -276,13 +279,13 @@
   }
 
   // Dates as YYYYMMDD in the property's own time zone - GA4's "today".
-  function propertyDays(tz, period) {
+  function propertyDays(tz, period, at = Date.now()) {
     let parts;
     try {
       const f = new Intl.DateTimeFormat('en-CA', {timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23'});
-      parts = Object.fromEntries(f.formatToParts(new Date()).map(x => [x.type, x.value]));
+      parts = Object.fromEntries(f.formatToParts(new Date(at)).map(x => [x.type, x.value]));
     } catch {
-      const d = new Date();
+      const d = new Date(at);
       parts = {year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), hour: d.getHours()};
     }
     const day = n => new Date(Date.UTC(+parts.year, +parts.month - 1, +parts.day - n)).toISOString().slice(0, 10).replace(/-/g, '');
@@ -316,16 +319,21 @@
     delete b.dateRanges;   // not allowed together with cohorts
     return b;
   };
-  const todayOf = async prop => propertyDays(await timeZone(prop), 'today').today;
+  const nowOf = async prop => propertyDays(await timeZone(prop), 'today');
+  const todayOf = async prop => (await nowOf(prop)).today;
+  // Today is compared with the same hours of yesterday. GA4 needs about two hours to
+  // count an hour in full, so the last two don't count: at 14:20 it's 00:00-12:00 on both days.
+  const LAG_HOURS = 2;
+  const sameTo = hour => Math.max(0, hour - LAG_HOURS);
   const TOT = ['activeUsers', 'newUsers', 'sessions', 'userEngagementDuration', 'totalRevenue'];
   const DAY = ['activeUsers', 'newUsers', 'userEngagementDuration', 'sessions'];
   const GEO = 50;
 
   // Shared by both tabs: totals and counted events for the period and the one
   // before it, players per day.
-  function baseReports(period, today) {
-    const R = ranges(period);
-    return {
+  function baseReports(period, {today, hour}) {
+    const R = ranges(period), to = sameTo(hour);
+    const out = {
       early: early([], ['cur', 'prev'], earlyDays(period, today)),
       // without a date dimension GA4 counts unique players over the whole range
       totals: rep([], TOT, [R.cur, R.prev]),
@@ -335,11 +343,15 @@
       geo: rep(['countryId'], ['activeUsers', 'newUsers', 'userEngagementDuration'], [R.cur], null,
         {limit: GEO, orderBys: [{metric: {metricName: 'activeUsers'}, desc: true}]}),
     };
+    // GA4 matches the hour without a leading zero: '9', not '09'
+    if (period === 'today' && to) out.same = rep([], ['activeUsers', 'newUsers', 'userEngagementDuration'], [R.cur, R.prev],
+      {filter: {fieldName: 'hour', inListFilter: {values: Array.from({length: to}, (_, h) => String(h))}}});
+    return out;
   }
 
-  function gameReports(period, today) {
-    const R = ranges(period);
-    const out = Object.assign(baseReports(period, today), {
+  function gameReports(period, now) {
+    const R = ranges(period), today = now.today;
+    const out = Object.assign(baseReports(period, now), {
       // ads, purchases, removals... per day, for the small charts
       dayEvents: rep(['date', 'eventName'], ['eventCount'], [R.chart], eventIn(TRACKED), {limit: 10000}),
       // how many days after the first session the game was removed
@@ -354,22 +366,23 @@
 
   async function withDays(prop, period, data) {
     const tz = await timeZone(prop);
-    return Object.assign(data, propertyDays(tz, period));
+    return Object.assign(data, propertyDays(tz, period), {same_to: sameTo(propertyDays(tz, period, data._at).hour)});
   }
 
   async function game(prop, period, force) {
-    const d = await group(prop, 'g2:' + period, gameReports(period, await todayOf(prop)), 'runReport', {ttl: ttlFor(period), force});
+    const d = await group(prop, 'g2:' + period, gameReports(period, await nowOf(prop)), 'runReport', {ttl: ttlFor(period), force});
     return withDays(prop, period, d);
   }
 
   async function overview(propIds, period, force) {
     const one = async prop => {
-      try { return [prop, await group(prop, 'o2:' + period, baseReports(period, await todayOf(prop)), 'runReport', {ttl: ttlFor(period), force})]; }
+      try { return [prop, await group(prop, 'o2:' + period, baseReports(period, await nowOf(prop)), 'runReport', {ttl: ttlFor(period), force})]; }
       catch (e) { return [prop, {_error: e.message}]; }
     };
     const games = Object.fromEntries(await Promise.all(propIds.map(one)));
     const tz = propIds.length ? await timeZone(propIds[0]) : '';
-    return Object.assign({games}, propertyDays(tz, period));
+    const at = Math.min(...Object.values(games).map(g => g._at || Date.now()), Date.now());
+    return Object.assign({games}, propertyDays(tz, period), {same_to: sameTo(propertyDays(tz, period, at).hour)});
   }
 
   // Realtime: kept in memory only (a minute old is already stale).
@@ -436,6 +449,6 @@
     try { Object.keys(localStorage).filter(k => k.startsWith(LS)).forEach(k => localStorage.removeItem(k)); } catch {}
   }
 
-  window.GA4 = {NeedLogin, initAuth, signIn, signOut, signedIn, aiTexts, aiAsk, hasSaved: () => !!readCache('props'), properties, timeZone, game, overview,
+  window.GA4 = {NeedLogin, initAuth, signIn, signOut, signedIn, aiTexts, aiAsk, mine, mineSet, hasSaved: () => !!readCache('props'), properties, timeZone, game, overview,
                 realtime, realtimeAll, retention, retentionAll, churn, quotaLeft, PERIODS};
 })();

@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeSession, readSession, login} from './src/auth.js';
-import {gaUrl, due, slot} from './src/index.js';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import worker, {gaUrl, due, slot} from './src/index.js';
 import {cut, cohortDays, collect} from './src/facts.js';
 import {invented, parse, explain} from './src/ai.js';
 
@@ -17,6 +19,31 @@ test('session: valid, tampered, expired, address removed, renewal', async () => 
   assert.equal(await readSession(env, ''), null);
   assert.equal(await readSession({...env, SESSION_SECRET: 'z'}, s), null);
   assert.equal(await readSession({...env, ALLOWED_EMAILS: 'b@x.com'}, s), null);
+});
+// D1 on top of node's own SQLite, with the real schema
+function d1() {
+  const db = new DatabaseSync(':memory:'); db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+  return {prepare: sql => ({bind: (...a) => ({all: async () => ({results: db.prepare(sql).all(...a)}), run: async () => ({meta: {changes: db.prepare(sql).run(...a).changes}})})})};
+}
+test('notes and ratings: add, change, delete, only your own', async () => {
+  const e = {...env, ORIGINS: 'http://p', DB: d1()}, me = await makeSession(e, 'Me@x.com'), other = await makeSession(e, 'b@x.com');
+  const ask = async (s, path, body) => { const r = await worker.fetch(new Request('http://w/' + path, {method: body ? 'POST' : 'GET', headers: {Authorization: 'Bearer ' + s}, body: body && JSON.stringify(body)}), e); return [r.status, await r.json()]; };
+  assert.equal((await ask('', 'mine'))[0], 401);
+  assert.deepEqual(await ask(me, 'mine'), [200, {notes: [], tiers: {}}]);
+  const [, a] = await ask(me, 'mine/note', {game: '1', text: ' hi ', remind: '2027-01-05'}), n = a.notes[0];
+  assert.deepEqual([n.game, n.text, n.remind], ['1', 'hi', '2027-01-05']); assert.ok(Math.abs(Date.now() - n.created) < 5e3);
+  const [, b] = await ask(me, 'mine/note', {id: n.id, game: '1', text: 'new', remind: ''});
+  assert.deepEqual(b.notes, [{...n, text: 'new', remind: null}]);   // the creation date stays
+  assert.deepEqual((await ask(other, 'mine'))[1].notes, []);
+  assert.equal((await ask(other, 'mine/note', {id: n.id, game: '1', text: 'x'}))[0], 400);
+  await ask(other, 'mine/note/delete', {id: n.id});
+  assert.equal((await ask(me, 'mine'))[1].notes.length, 1);
+  for (const x of [{game: 'x', text: 'a'}, {game: '1', text: ' '}, {game: '1', text: 'a', remind: '2027-02-30'}, {game: '1', text: 'a'.repeat(4001)}]) assert.equal((await ask(me, 'mine/note', x))[0], 400);
+  assert.deepEqual((await ask(me, 'mine/note/delete', {id: n.id}))[1].notes, []);
+  await ask(me, 'mine/tier', {game: '1', tier: 'S'});
+  assert.deepEqual((await ask(me, 'mine/tier', {game: '1', tier: 'B'}))[1].tiers, {1: 'B'});
+  assert.equal((await ask(me, 'mine/tier', {game: '1', tier: 'E'}))[0], 400);
+  assert.deepEqual((await ask(me, 'mine/tier', {game: '1', tier: null}))[1].tiers, {});
 });
 test('login: only our client id, only allowed and verified addresses', async () => {
   const ok = {aud: 'cid', email: 'me@x.com', email_verified: 'true'};

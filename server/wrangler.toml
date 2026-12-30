@@ -17,6 +17,12 @@ binding = "AI"
 binding = "KV"
 id = "8a2553fe4b754b3c867ff096a0e90df2"
 
+# notes and ratings (schema.sql)
+[[d1_databases]]
+binding = "DB"
+database_name = "game-pulse"
+database_id = "58181ba3-b75d-4e73-a638-c617b0167d18"
+
 [vars]
 GOOGLE_CLIENT_ID = "380825317265-tiffv9an6h027f8mionv4c1hsh0kuusn.apps.googleusercontent.com"
 ORIGINS = "https://proteus1121.github.io,http://localhost:8000"

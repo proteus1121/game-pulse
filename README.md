@@ -28,6 +28,13 @@ as a tab.
 - The removal percentage everywhere is of new players: those who removed the
   game on the day of the install or the next one, out of those who installed on
   the same days (GA4 cohorts). The last two days are left out, they aren't over yet.
+- Today's players, new players and time in game are compared with the same hours of
+  yesterday, not with the whole day. GA4 needs about two hours to count an hour in full,
+  so the last two are left out on both days (`ga4.js > LAG_HOURS`).
+- Game tabs are ordered by players online right now.
+- Own notes about games, with an optional reminder date (from that day on the note is
+  shown at the top of the page), and an S / A / B / C / D rating table. Both are kept on
+  the server (`server/src/mine.js`, D1), separately for every signed-in address.
 - Periods: today, yesterday, 7 / 30 days, 3 / 6 months, a year. Longer than
   120 days is drawn by week (average per day).
 - Only the events in `config.js > groups` are counted; `config.js > events`
@@ -57,6 +64,8 @@ the list of allowed e-mails are secrets of the Worker.
    `npx wrangler secret put` for `GA_KEY` (the service account's JSON key),
    `SESSION_SECRET` (any long random string) and `ALLOWED_EMAILS` (comma
    separated). Client ID, allowed origins and the AI model are in `wrangler.toml`.
+   Notes and ratings: `npx wrangler d1 create game-pulse`, its id goes to `wrangler.toml`,
+   then `npx wrangler d1 execute game-pulse --remote --file schema.sql`.
    The server's address goes to `config.js > api`. Tests: `npm test`.
 3. Repo settings > Pages > Deploy from branch `main`, folder `/ (root)`.
 
