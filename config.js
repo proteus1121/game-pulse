@@ -32,6 +32,7 @@ window.GAME_PULSE = {
     ['566283544', 'Консьерж'],
     ['571114480', 'Deep Raid'],
     ['571892805', 'Толкательница'],
+    ['571485904', 'Hold Fire'],
   ],
 
   // Counted per game on the "all games" tab.
@@ -40,12 +41,12 @@ window.GAME_PULSE = {
   // missing ones are simply zero. Names on the right are shown on the page.
   groups: {
     // an ad actually shown to the player
-    ads: {ad_apd: 'При запуске', ad_interstitial: 'Между раундами', ad_reward: 'За награду', ad_rewarded: 'За награду', ad_shown: 'Реклама'},
+    ads: {ad_apd: 'При запуске', ad_interstitial: 'Между раундами', ad_break: 'Между раундами', ad_reward: 'За награду', ad_rewarded: 'За награду', ad_shown: 'Реклама'},
     // a purchase that went through (in_app_purchase is GA4's own, used when the game sends none)
     bought: ['remove_ads_bought', 'iap_bought', 'cash_bought', 'hunt_bought', 'coins_pack_bought', 'purchase'],
     autoBought: 'in_app_purchase',
     // pressed "buy"
-    buyTap: ['remove_ads_tap', 'iap_click', 'cash_tap', 'begin_checkout', 'hunt_mon_buy_tap', 'buy_click'],
+    buyTap: ['remove_ads_tap', 'iap_click', 'cash_tap', 'begin_checkout', 'hunt_mon_buy_tap', 'buy_click', 'buy_tap'],
     // review: asked to rate, Google Play rating window shown
     reviewAsk: 'review_ask', reviewFlow: 'review_flow',
     install: 'first_open', remove: 'app_remove',
@@ -325,13 +326,21 @@ window.GAME_PULSE = {
     line_end: 'Толкательница: прошёл ветку',
     rank_up: 'Толкательница: новое звание',
     tool_use: 'Толкательница: применил приём (tool, lv, day)',
-    upgrade: 'Толкательница: прокачал приём (tool, lv, coins)',
+    upgrade: 'Прокачал улучшение (Толкательница: tool, lv, coins; Hold Fire: what, id, level)',
     build: 'Толкательница: построил на станции (place, lv, coins)',
     vend_use: 'Толкательница: купил в автомате (item)',
     away_gift: 'Толкательница: забрал доход за время вне игры',
     screen_open: 'Толкательница: открыл экран (shop / yard / album)',
     lang_change: 'Толкательница: сменил язык',
     sound_switch: 'Толкательница: включил / выключил звук',
+    // Hold Fire (src: hold-fire/src > shop.log, java > Stats.logEvent)
+    fight_start: 'Hold Fire: начал бой (kind = режим, n = номер)',
+    fight_end: 'Hold Fire: бой закончился (kind, n, result, stars, point, wave, revived)',
+    short: 'Hold Fire: не хватило припасов (what, id, lack = сколько)',
+    buy_tap: 'Нажал «купить» (product)',
+    ad_tap: 'Нажал на видео за награду (place = за что)',
+    ad_seen: 'Досмотрел видео за награду (place = за что)',
+    ad_break: 'Показана реклама между боями',
   },
 
   // Cache lifetimes (seconds). Reports are also kept in localStorage, so a
